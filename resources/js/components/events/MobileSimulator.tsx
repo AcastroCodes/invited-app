@@ -49,6 +49,7 @@ export default function MobileSimulator({
     onSelectElement,
 }: MobileSimulatorProps) {
     const settings = data?.settings || {};
+    const [previewCodeInput, setPreviewCodeInput] = React.useState("");
 
     const isLandscape = previewOrientation === "horizontal";
 
@@ -1416,7 +1417,7 @@ export default function MobileSimulator({
                                     <div
                                         onClick={() => onSelectElement?.('fondos', 'mensaje')}
                                         className="relative w-full h-[45%] flex flex-col justify-between shrink-0 select-none z-10 drop-shadow-[0_-8px_20px_rgba(0,0,0,0.5)] cursor-pointer"
-                                        title="Clic para editar contenedor media luna en panel derecho"
+                                        title="Clic para editar contenedor de contenido en panel derecho"
                                     >
                                         {/* CAPA DE FONDO UNIFICADA: CUBRE TANTO LA MEDIALUNA COMO EL RECUADRO INFERIOR COMO UN SOLO OBJETO */}
                                         <div
@@ -1485,15 +1486,47 @@ export default function MobileSimulator({
                                                 {/* Cuadro de Texto de Entrada */}
                                                 <input
                                                     type="text"
-                                                    readOnly
+                                                    value={previewCodeInput}
+                                                    onChange={(e: React.ChangeEvent<HTMLInputElement>) => {
+                                                        setPreviewCodeInput(e.target.value);
+                                                    }}
                                                     onClick={(e: React.MouseEvent) => {
                                                         e.stopPropagation();
                                                         onSelectElement?.('fuentes', 'code');
                                                     }}
+                                                    onFocus={() => {
+                                                        onSelectElement?.('fuentes', 'code');
+                                                    }}
+                                                    onKeyDown={(e: React.KeyboardEvent<HTMLInputElement>) => {
+                                                        if (e.key === 'Enter') {
+                                                            e.currentTarget.blur();
+                                                        }
+                                                    }}
                                                     placeholder={settings.welcome_qr_placeholder || "CÓDIGO"}
-                                                    className="w-full max-w-[210px] py-1.5 px-3 text-center tracking-wider outline-none shadow-inner transition-all select-none cursor-pointer hover:ring-1 hover:ring-[var(--primary-accent)]"
+                                                    className="w-full max-w-[210px] py-1.5 px-3 text-center tracking-wider outline-none shadow-inner transition-all cursor-text hover:ring-1 hover:ring-[var(--primary-accent)] focus:ring-1 focus:ring-[var(--primary-accent)]"
+                                                    title="Escribe un código de prueba o haz clic para configurar el texto"
                                                     style={{
-                                                        backgroundColor: settings.qr_input_bg_color || 'rgba(0, 0, 0, 0.6)',
+                                                        backgroundColor: (() => {
+                                                            const rawColor = settings.qr_input_bg_color || 'rgba(0, 0, 0, 0.6)';
+                                                            const opacity = settings.qr_input_bg_opacity !== undefined ? Number(settings.qr_input_bg_opacity) : 60;
+                                                            if (!rawColor || rawColor === 'transparent') return 'transparent';
+                                                            const alpha = Math.max(0, Math.min(100, isNaN(opacity) ? 60 : opacity)) / 100;
+                                                            if (rawColor.startsWith('#')) {
+                                                                let hex = rawColor.slice(1);
+                                                                if (hex.length === 3) hex = hex.split('').map((c: string) => c + c).join('');
+                                                                if (hex.length >= 6) {
+                                                                    const r = parseInt(hex.slice(0, 2), 16) || 0;
+                                                                    const g = parseInt(hex.slice(2, 4), 16) || 0;
+                                                                    const b = parseInt(hex.slice(4, 6), 16) || 0;
+                                                                    return `rgba(${r}, ${g}, ${b}, ${alpha})`;
+                                                                }
+                                                            } else if (rawColor.startsWith('rgba(')) {
+                                                                return rawColor.replace(/rgba\(([^,]+),([^,]+),([^,]+),[^)]+\)/, `rgba($1,$2,$3, ${alpha})`);
+                                                            } else if (rawColor.startsWith('rgb(')) {
+                                                                return rawColor.replace('rgb(', 'rgba(').replace(')', `, ${alpha})`);
+                                                            }
+                                                            return rawColor;
+                                                        })(),
                                                         color: settings.qr_input_font_color || '#ffffff',
                                                         fontFamily: settings.qr_input_font_family || settings.global_text_font_family || 'Inter',
                                                         fontSize: settings.qr_input_font_size ? `${settings.qr_input_font_size}px` : '11px',
@@ -1505,7 +1538,7 @@ export default function MobileSimulator({
                                                         borderWidth: settings.qr_input_border_width !== undefined ? `${settings.qr_input_border_width}px` : '1px',
                                                         borderStyle: settings.qr_input_border_style || 'solid',
                                                         borderColor: settings.qr_input_border_color || 'rgba(255, 255, 255, 0.2)',
-                                                        backdropFilter: (settings.qr_input_glass_enabled ?? true) ? 'blur(4px)' : undefined,
+                                                        backdropFilter: (settings.qr_input_glass_enabled ?? true) ? `blur(${settings.qr_input_glass_blur !== undefined ? settings.qr_input_glass_blur : 4}px)` : undefined,
                                                         WebkitTextStroke: settings.qr_input_stroke_active && settings.qr_input_stroke_color ? `${settings.qr_input_stroke_width || 1}px ${settings.qr_input_stroke_color}` : undefined,
                                                         textShadow: settings.qr_input_shadow_active && settings.qr_input_shadow_color ? `0 0 ${settings.qr_input_shadow_blur || 4}px ${settings.qr_input_shadow_color}` : undefined,
                                                     }}

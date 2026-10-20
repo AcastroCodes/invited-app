@@ -131,6 +131,28 @@ const CtrlPixelPorcentage = ({
   </div>
 );
 
+// Helper para calcular color con opacidad asegurando compatibilidad con Hex, RGB y RGBA
+const getEffectiveColorWithOpacity = (rawColor?: string, opacity?: number | string) => {
+  if (!rawColor || rawColor === 'transparent') return 'transparent';
+  const numOpacity = opacity !== undefined ? Number(opacity) : 60;
+  const alpha = Math.max(0, Math.min(100, isNaN(numOpacity) ? 60 : numOpacity)) / 100;
+  if (rawColor.startsWith('#')) {
+    let hex = rawColor.slice(1);
+    if (hex.length === 3) hex = hex.split('').map((c) => c + c).join('');
+    if (hex.length >= 6) {
+      const r = parseInt(hex.slice(0, 2), 16) || 0;
+      const g = parseInt(hex.slice(2, 4), 16) || 0;
+      const b = parseInt(hex.slice(4, 6), 16) || 0;
+      return `rgba(${r}, ${g}, ${b}, ${alpha})`;
+    }
+  } else if (rawColor.startsWith('rgba(')) {
+    return rawColor.replace(/rgba\(([^,]+),([^,]+),([^,]+),[^)]+\)/, `rgba($1,$2,$3, ${alpha})`);
+  } else if (rawColor.startsWith('rgb(')) {
+    return rawColor.replace('rgb(', 'rgba(').replace(')', `, ${alpha})`);
+  }
+  return rawColor;
+};
+
 export default function AppMovilConfig() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
@@ -169,6 +191,14 @@ export default function AppMovilConfig() {
       button_border_radius: 12,
       button_bg_opacity: 100,
       button_glass_enabled: true,
+      qr_input_bg_color: 'rgba(0, 0, 0, 0.6)',
+      qr_input_bg_opacity: 60,
+      qr_input_border_radius: 8,
+      qr_input_border_width: 1,
+      qr_input_border_style: 'solid',
+      qr_input_border_color: 'rgba(255, 255, 255, 0.2)',
+      qr_input_glass_enabled: true,
+      qr_input_glass_blur: 4,
       precarga_show_logo: true,
       partner_logo_show_precarga: true,
       project_logo_precarga_url: '/dinvited.png',
@@ -368,7 +398,7 @@ export default function AppMovilConfig() {
             >
               {[
                 { id: 'precarga', label: 'Precarga', icon: Hourglass },
-                { id: 'qr', label: 'Escáner QR', icon: QrCode },
+                { id: 'qr', label: 'QR', icon: QrCode },
               ].map((viewItem) => {
                 const Icon = viewItem.icon;
                 const isActive = previewView === viewItem.id;
@@ -415,12 +445,12 @@ export default function AppMovilConfig() {
 
       {/* COLUMNA DERECHA: PESTAÑAS Y CONTENIDO DE CONFIGURACIÓN (TOMA EL ANCHO SOBRANTE DINÁMICAMENTE) */}
       <div className="flex-1 space-y-3 flex flex-col h-full overflow-hidden min-w-0">
-        {/* BARRA DE NAVEGACIÓN DE SUB-PESTAÑAS FIJA EN LA PARTE SUPERIOR */}
-        <div className="flex p-1 rounded-xl border gap-1 shrink-0" style={{ backgroundColor: 'var(--bg-card)', borderColor: 'var(--border-color)' }}>
+        {/* BARRA DE NAVEGACIÓN PRINCIPAL: TEXTO, CONTENEDOR, LOGO */}
+        <div className="flex p-1 rounded-lg border gap-1 shrink-0" style={{ backgroundColor: 'var(--bg-card)', borderColor: 'var(--border-color)' }}>
           {[
-            { id: 'fuentes', label: 'Fuente', icon: Type },
+            { id: 'fuentes', label: 'Texto', icon: Type },
             { id: 'fondos', label: 'Contenedor', icon: Palette },
-            { id: 'logos', label: 'Logos', icon: ImageIcon },
+            { id: 'logos', label: 'Logo', icon: ImageIcon },
           ].map((sub) => {
             const SubIcon = sub.icon;
             const isSubActive = precargaSubTab === sub.id;
@@ -431,7 +461,7 @@ export default function AppMovilConfig() {
                 onClick={() => {
                   setPrecargaSubTab(sub.id as any);
                 }}
-                className="flex-1 py-1.5 px-3 rounded-lg text-xs font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer"
+                className="flex-1 py-1.5 px-3 rounded-md text-xs font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer"
                 style={{
                   backgroundColor: isSubActive ? 'var(--primary-accent-light)' : 'transparent',
                   color: isSubActive ? 'var(--primary-accent)' : 'var(--text-muted)',
@@ -443,6 +473,104 @@ export default function AppMovilConfig() {
               </button>
             );
           })}
+        </div>
+
+        {/* BARRA DE SUBMENÚ FIJA: CONTEXTO A LA IZQUIERDA Y BOTONES PRECARGA / QR A LA DERECHA */}
+        <div
+          className="flex flex-col sm:flex-row items-start sm:items-center justify-between p-2.5 rounded-lg border gap-2 shrink-0 shadow-2xs"
+          style={{ backgroundColor: 'var(--bg-card)', borderColor: 'var(--border-color)' }}
+        >
+          {/* LADO IZQUIERDO: TÍTULO / CONTEXTO SEGÚN PESTAÑA */}
+          <div className="flex items-center gap-2">
+            {precargaSubTab === 'fuentes' && (
+              <>
+                <Type size={17} style={{ color: 'var(--primary-accent)' }} className="shrink-0" />
+                <div>
+                  <h3 className="text-xs font-black uppercase tracking-wider" style={{ color: 'var(--text-main)' }}>
+                    Fuentes y Textos
+                  </h3>
+                  <p className="text-[11px] font-medium" style={{ color: 'var(--text-muted)' }}>
+                    {previewView === 'qr' ? 'Editando textos de pantalla QR' : 'Editando textos de pantalla Precarga'}
+                  </p>
+                </div>
+              </>
+            )}
+            {precargaSubTab === 'fondos' && (
+              <>
+                <Palette size={17} style={{ color: 'var(--primary-accent)' }} className="shrink-0" />
+                <div>
+                  <h3 className="text-xs font-black uppercase tracking-wider" style={{ color: 'var(--text-main)' }}>
+                    Contenedor y Fondos
+                  </h3>
+                  <p className="text-[11px] font-medium" style={{ color: 'var(--text-muted)' }}>
+                    {previewView === 'qr' ? 'Editando contenedores de QR' : 'Editando contenedores de Precarga'}
+                  </p>
+                </div>
+              </>
+            )}
+            {precargaSubTab === 'logos' && (
+              <>
+                <ImageIcon size={17} style={{ color: 'var(--primary-accent)' }} className="shrink-0" />
+                <div>
+                  <h3 className="text-xs font-black uppercase tracking-wider" style={{ color: 'var(--text-main)' }}>
+                    Logo del Programa
+                  </h3>
+                  <p className="text-[11px] font-medium" style={{ color: 'var(--text-muted)' }}>
+                    {previewView === 'qr' ? 'Logo en pantalla QR' : 'Logo en pantalla de Precarga'}
+                  </p>
+                </div>
+              </>
+            )}
+          </div>
+
+          {/* LADO DERECHO: BOTONES PRECARGA Y ESCÁNER QR */}
+          <div
+            className="flex items-center p-1 rounded-lg border gap-1 self-stretch sm:self-auto shrink-0"
+            style={{ backgroundColor: 'var(--bg-app)', borderColor: 'var(--border-color)' }}
+          >
+            <button
+              type="button"
+              onClick={() => {
+                setPreviewView('precarga');
+                setPrecargaLogoState('precarga');
+                if (precargaTextTarget === 'button' || precargaTextTarget === 'code') {
+                  setPrecargaTextTarget('title');
+                }
+                if (precargaContainerTarget === 'input') {
+                  setPrecargaContainerTarget('fondo');
+                }
+              }}
+              className="flex-1 sm:flex-none px-4 py-1.5 rounded-md text-xs font-black transition-all flex items-center justify-center gap-1.5 cursor-pointer shadow-2xs"
+              style={{
+                backgroundColor: previewView === 'precarga' ? 'var(--primary-accent)' : 'transparent',
+                color: previewView === 'precarga' ? '#ffffff' : 'var(--text-muted)',
+              }}
+            >
+              <Hourglass size={13} />
+              <span>Precarga</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setPreviewView('qr');
+                setPrecargaLogoState('qr');
+                if (precargaTextTarget === 'title' || precargaTextTarget === 'subtitle') {
+                  setPrecargaTextTarget('button');
+                }
+                if (precargaContainerTarget === 'fondo') {
+                  setPrecargaContainerTarget('mensaje');
+                }
+              }}
+              className="flex-1 sm:flex-none px-4 py-1.5 rounded-md text-xs font-black transition-all flex items-center justify-center gap-1.5 cursor-pointer shadow-2xs"
+              style={{
+                backgroundColor: previewView === 'qr' ? 'var(--primary-accent)' : 'transparent',
+                color: previewView === 'qr' ? '#ffffff' : 'var(--text-muted)',
+              }}
+            >
+              <QrCode size={13} />
+              <span>QR</span>
+            </button>
+          </div>
         </div>
 
         {/* CONTENEDOR CON SCROLL ÚNICAMENTE PARA EL CONTENIDO */}
@@ -849,78 +977,20 @@ export default function AppMovilConfig() {
               };
 
               return (
-                <div className="space-y-4">
-                  {/* BARRA SUPERIOR: SELECTOR DE PANTALLA (PRECARGA / ESCÁNER QR) */}
-                  <div
-                    className="flex flex-col sm:flex-row items-start sm:items-center justify-between p-3 rounded-lg border gap-2.5 shadow-2xs"
-                    style={{ backgroundColor: 'var(--bg-card)', borderColor: 'var(--border-color)' }}
-                  >
-                    <div className="flex items-center gap-2">
-                      <Type size={18} style={{ color: 'var(--primary-accent)' }} />
-                      <div>
-                        <h3 className="text-xs font-black uppercase tracking-wider" style={{ color: 'var(--text-main)' }}>
-                          Fuentes y Textos
-                        </h3>
-                        <p className="text-[11px] font-medium" style={{ color: 'var(--text-muted)' }}>
-                          {isQrView ? 'Editando textos de la pantalla Escáner QR' : 'Editando textos de la pantalla de Precarga'}
-                        </p>
-                      </div>
-                    </div>
-
-                    {/* BOTONES PRECARGA Y ESCÁNER QR */}
-                    <div
-                      className="flex items-center p-1 rounded-lg border gap-1 self-stretch sm:self-auto"
-                      style={{ backgroundColor: 'var(--bg-app)', borderColor: 'var(--border-color)' }}
-                    >
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setPreviewView('precarga');
-                          setPrecargaLogoState('precarga');
-                        }}
-                        className="flex-1 sm:flex-none px-4 py-1.5 rounded-lg text-xs font-black transition-all flex items-center justify-center gap-1.5 cursor-pointer shadow-2xs"
-                        style={{
-                          backgroundColor: !isQrView ? 'var(--primary-accent)' : 'transparent',
-                          color: !isQrView ? '#ffffff' : 'var(--text-muted)',
-                        }}
-                      >
-                        <Hourglass size={13} />
-                        <span>Precarga</span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setPreviewView('qr');
-                          setPrecargaLogoState('qr');
-                        }}
-                        className="flex-1 sm:flex-none px-4 py-1.5 rounded-lg text-xs font-black transition-all flex items-center justify-center gap-1.5 cursor-pointer shadow-2xs"
-                        style={{
-                          backgroundColor: isQrView ? 'var(--primary-accent)' : 'transparent',
-                          color: isQrView ? '#ffffff' : 'var(--text-muted)',
-                        }}
-                      >
-                        <QrCode size={13} />
-                        <span>Escáner QR</span>
-                      </button>
-                    </div>
-                  </div>
-
-                  {/* SECCIONES APILADAS VERTICALMENTE UNA DEBAJO DE LA OTRA */}
-                  <div className="space-y-3.5">
-                    {!isQrView ? (
-                      <>
-                        {renderTextSection('title')}
-                        {renderTextSection('subtitle')}
-                        {renderTextSection('powered_by')}
-                      </>
-                    ) : (
-                      <>
-                        {renderTextSection('button')}
-                        {renderTextSection('code')}
-                        {renderTextSection('powered_by')}
-                      </>
-                    )}
-                  </div>
+                <div className="space-y-3.5">
+                  {!isQrView ? (
+                    <>
+                      {renderTextSection('title')}
+                      {renderTextSection('subtitle')}
+                      {renderTextSection('powered_by')}
+                    </>
+                  ) : (
+                    <>
+                      {renderTextSection('button')}
+                      {renderTextSection('code')}
+                      {renderTextSection('powered_by')}
+                    </>
+                  )}
                 </div>
               );
             })()}
@@ -960,7 +1030,7 @@ export default function AppMovilConfig() {
               return (
                 <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
                   {/* COLUMNA IZQUIERDA: CONTENEDORES */}
-                  <div className="rounded-2xl p-3 border space-y-3 shadow-sm flex flex-col justify-between" style={{ backgroundColor: 'var(--bg-card)', borderColor: 'var(--border-color)' }}>
+                  <div className="rounded-lg p-3 border space-y-3 shadow-sm flex flex-col justify-between" style={{ backgroundColor: 'var(--bg-card)', borderColor: 'var(--border-color)' }}>
                     <div>
                       <div className="pb-2 border-b flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2" style={{ borderColor: 'var(--border-color)' }}>
                         <div className="flex items-center gap-2">
@@ -969,56 +1039,24 @@ export default function AppMovilConfig() {
                             <h3 className="text-xs font-extrabold uppercase tracking-wider flex items-center gap-1.5" style={{ color: 'var(--text-main)' }}>
                               <span>Contenedores</span>
                               <span className="px-1.5 py-0.2 rounded text-[9px] font-black uppercase text-white shadow-2xs" style={{ backgroundColor: 'var(--primary-accent)' }}>
-                                {isQrView ? 'Escáner QR' : 'Precarga'}
+                                {isQrView ? 'QR' : 'Precarga'}
                               </span>
                             </h3>
                             <span className="text-[10px] font-semibold opacity-75 mt-0.5" style={{ color: 'var(--text-muted)' }}>
                               {isQrView
-                                ? (isInputTarget ? 'Estilo del cuadro de código QR' : 'Fondo y media luna cóncava')
+                                ? (isInputTarget ? 'Estilo del cuadro de texto' : 'Fondo y contenedor de contenido')
                                 : (isFondoTarget ? 'Fondo general de pantalla' : 'Recuadro central de carga')}
                             </span>
                           </div>
                         </div>
 
-                        {/* SELECTORES DE PANTALLA Y CONTENEDOR */}
+                        {/* SELECTOR DE CONTENEDOR */}
                         <div className="flex items-center gap-1.5 flex-wrap">
-                          {/* Selector de Pantalla */}
-                          <div className="botab-container" style={{ backgroundColor: 'var(--bg-app)', borderColor: 'var(--border-color)' }}>
-                            {[
-                              { id: 'precarga', label: 'Precarga', icon: Hourglass },
-                              { id: 'qr', label: 'QR', icon: QrCode },
-                            ].map((vw) => {
-                              const Icon = vw.icon;
-                              const isVwActive = previewView === vw.id;
-                              return (
-                                <button
-                                  key={vw.id}
-                                  type="button"
-                                  onClick={() => {
-                                    setPreviewView(vw.id);
-                                    setPrecargaLogoState(vw.id as any);
-                                    if (vw.id === 'qr') setPrecargaContainerTarget('mensaje');
-                                    else setPrecargaContainerTarget('fondo');
-                                  }}
-                                  className="botab-item"
-                                  style={{
-                                    backgroundColor: isVwActive ? 'var(--primary-accent)' : 'transparent',
-                                    color: isVwActive ? '#ffffff' : 'var(--text-muted)',
-                                  }}
-                                >
-                                  <Icon size={12} />
-                                  <span>{vw.label}</span>
-                                </button>
-                              );
-                            })}
-                          </div>
-
-                          {/* PESTAÑAS DE CONTENEDOR */}
                           <div className="botab-container" style={{ backgroundColor: 'var(--bg-app)', borderColor: 'var(--border-color)' }}>
                             {(isQrView
                               ? [
-                                  { id: 'mensaje', label: 'Media Luna' },
-                                  { id: 'input', label: 'Cuadro Código' },
+                                  { id: 'mensaje', label: 'Contenido' },
+                                  { id: 'input', label: 'Texto' },
                                 ]
                               : [
                                   { id: 'fondo', label: 'Fondo' },
@@ -1048,13 +1086,9 @@ export default function AppMovilConfig() {
                       <div className="space-y-3 pt-2">
                         {isInputTarget ? (
                           /* CONTROLES ESPECÍFICOS PARA CUADRO DE CÓDIGO QR */
-                          <div className="space-y-3 pt-1">
-                            <div className="p-2 rounded-xl border flex items-center gap-2 text-xs font-semibold shadow-2xs" style={{ backgroundColor: 'var(--bg-app)', borderColor: 'var(--border-color)', color: 'var(--text-muted)' }}>
-                              <QrCode size={16} style={{ color: 'var(--primary-accent)' }} className="shrink-0" />
-                              <span>Configura los colores, bordes y redondez del cuadro de texto donde el invitado escribe su código.</span>
-                            </div>
-
-                            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 items-end pt-1">
+                          <div className="space-y-2.5 pt-1">
+                            {/* FILA 1: FONDO Y BORDES + REDONDEZ */}
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 items-end">
                               {/* Estilo / Color de Fondo y Borde del Cuadro */}
                               <div>
                                 <StylePickerPopover
@@ -1063,7 +1097,10 @@ export default function AppMovilConfig() {
                                   eventColors={eventColors}
                                   eventColorImage={eventColorImage}
                                   styleConfig={{
-                                    backgroundColor: settings.qr_input_bg_color || 'rgba(0, 0, 0, 0.6)',
+                                    backgroundColor: getEffectiveColorWithOpacity(
+                                      settings.qr_input_bg_color || 'rgba(0, 0, 0, 0.6)',
+                                      settings.qr_input_bg_opacity ?? 60
+                                    ),
                                     borderWidth: settings.qr_input_border_width ?? 1,
                                     borderStyle: settings.qr_input_border_style || 'solid',
                                     borderColor: settings.qr_input_border_color || 'rgba(255, 255, 255, 0.2)',
@@ -1142,12 +1179,47 @@ export default function AppMovilConfig() {
                                   </button>
                                 </div>
                               </div>
+                            </div>
 
-                              {/* Glass Blur Cuadro */}
+                            {/* FILA 2: TRANSPARENCIA + GLASS (BLUR) */}
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 items-end">
+                              {/* Transparencia del Fondo del Cuadro */}
                               <div>
                                 <div className="flex items-center justify-between mb-1">
                                   <label className="block text-xs font-bold" style={{ color: 'var(--text-muted)' }}>
-                                    Glass (Blur)
+                                    Transparencia
+                                  </label>
+                                  <span className="text-[11px] font-bold" style={{ color: 'var(--primary-accent)' }}>
+                                    {settings.qr_input_bg_opacity ?? 60}%
+                                  </span>
+                                </div>
+                                <div
+                                  className="flex items-center h-9 rounded-xl border px-3 shadow-2xs"
+                                  style={{
+                                    backgroundColor: 'var(--bg-app)',
+                                    borderColor: 'var(--border-color)',
+                                  }}
+                                >
+                                  <input
+                                    type="range"
+                                    min="0"
+                                    max="100"
+                                    step="1"
+                                    value={settings.qr_input_bg_opacity ?? 60}
+                                    onChange={(e: React.ChangeEvent<HTMLInputElement>) => {
+                                      updateSetting('qr_input_bg_opacity', parseInt(e.target.value) || 0);
+                                    }}
+                                    className="w-full h-1.5 rounded-lg cursor-pointer accent-[var(--primary-accent)]"
+                                    title="Modificar transparencia del fondo del cuadro de texto"
+                                  />
+                                </div>
+                              </div>
+
+                              {/* Glass Blur Cuadro (Diseño con checkbox y slider idéntico al de Botón) */}
+                              <div>
+                                <div className="flex items-center justify-between mb-1">
+                                  <label className="block text-xs font-bold" style={{ color: 'var(--text-muted)' }}>
+                                    Glass (Blur {settings.qr_input_glass_blur ?? 4}px)
                                   </label>
                                   <label className="relative flex items-center cursor-pointer shrink-0 select-none">
                                     <input
@@ -1171,8 +1243,32 @@ export default function AppMovilConfig() {
                                     </div>
                                   </label>
                                 </div>
-                                <div className="flex items-center h-9 rounded-xl border px-3" style={{ backgroundColor: 'var(--bg-app)', borderColor: 'var(--border-color)' }}>
-                                  <span className="text-[11px] font-medium" style={{ color: 'var(--text-muted)' }}>Desenfoque suave</span>
+
+                                <div
+                                  className={`flex items-center h-9 rounded-xl border px-3 transition-opacity ${
+                                    !(settings.qr_input_glass_enabled ?? true) ? 'opacity-40 pointer-events-none' : ''
+                                  }`}
+                                  style={{
+                                    backgroundColor: 'var(--bg-app)',
+                                    borderColor: 'var(--border-color)',
+                                  }}
+                                >
+                                  <input
+                                    type="range"
+                                    min="0"
+                                    max="20"
+                                    step="1"
+                                    value={settings.qr_input_glass_blur ?? 4}
+                                    onChange={(e: React.ChangeEvent<HTMLInputElement>) => {
+                                      updateSetting('qr_input_glass_blur', parseInt(e.target.value) || 0);
+                                    }}
+                                    className="w-full h-1.5 rounded-lg cursor-pointer"
+                                    style={{
+                                      accentColor: 'var(--primary-accent)',
+                                    }}
+                                    title="Intensidad de desenfoque del vidrio (Blur)"
+                                    disabled={!(settings.qr_input_glass_enabled ?? true)}
+                                  />
                                 </div>
                               </div>
                             </div>
@@ -1184,7 +1280,7 @@ export default function AppMovilConfig() {
                             <div className="space-y-1.5">
                               <div className="flex items-center justify-between">
                                 <label className="block text-xs font-bold" style={{ color: 'var(--text-muted)' }}>
-                                  Imagen / Video ({isFondoTarget ? 'Fondo General' : isQrView ? 'Media Luna' : 'Recuadro Central'})
+                                  Imagen / Video ({isFondoTarget ? 'Fondo General' : isQrView ? 'Contenido' : 'Recuadro Central'})
                                 </label>
                                 <div className="flex items-center gap-3">
                                   <label className="flex items-center gap-1 text-[10px] font-bold cursor-pointer select-none" style={{ color: 'var(--text-muted)' }} title="Rotar orientación de video 90° en la pantalla del teléfono">
@@ -1495,7 +1591,7 @@ export default function AppMovilConfig() {
                   </div>
 
                   {/* COLUMNA DERECHA: BOTONES (NORMAL / SOBRE) */}
-                  <div className="rounded-2xl p-3 border space-y-3 shadow-sm flex flex-col justify-between" style={{ backgroundColor: 'var(--bg-card)', borderColor: 'var(--border-color)' }}>
+                  <div className="rounded-lg p-3 border space-y-3 shadow-sm flex flex-col justify-between" style={{ backgroundColor: 'var(--bg-card)', borderColor: 'var(--border-color)' }}>
                     <div>
                       <div className="pb-2 border-b flex items-center justify-between gap-2" style={{ borderColor: 'var(--border-color)' }}>
                         <div className="flex items-center gap-2">
@@ -1896,7 +1992,7 @@ export default function AppMovilConfig() {
               return (
                 <div className="w-full">
                   {/* BLOQUE: LOGO DEL PROYECTO (POWERED BY) EN PRECARGA / QR */}
-                  <div className="rounded-2xl p-3 border shadow-sm flex flex-col justify-between" style={{ backgroundColor: 'var(--bg-card)', borderColor: 'var(--border-color)' }}>
+                  <div className="rounded-lg p-3 border shadow-sm flex flex-col justify-between" style={{ backgroundColor: 'var(--bg-card)', borderColor: 'var(--border-color)' }}>
                     <div>
                       <div className="pb-2 border-b flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2" style={{ borderColor: 'var(--border-color)' }}>
                         <div className="flex items-center gap-2">
@@ -1914,50 +2010,26 @@ export default function AppMovilConfig() {
                           </div>
                         </div>
 
-                        {/* CONTROLES DE PANTALLA (PRECARGA / QR) Y VISIBILIDAD EN CADA BOTAB */}
-                        <div className="botab-container" style={{ backgroundColor: 'var(--bg-app)', borderColor: 'var(--border-color)' }}>
-                          {[
-                            { id: 'precarga', label: 'Precarga', icon: Hourglass, showKey: 'precarga_show_logo', partnerKey: 'partner_logo_show_precarga' },
-                            { id: 'qr', label: 'QR', icon: QrCode, showKey: 'qr_show_logo', partnerKey: 'partner_logo_show_qr' },
-                          ].map((st) => {
-                            const Icon = st.icon;
-                            const isSelected = activePrecargaState === st.id;
-                            const isVisible = st.id === 'qr' ? qrVisible : precargaVisible;
-                            return (
-                              <div
-                                key={st.id}
-                                onClick={() => {
-                                  setPrecargaLogoState(st.id as any);
-                                  setPreviewView(st.id);
-                                }}
-                                className="botab-item select-none cursor-pointer"
-                                style={{
-                                  backgroundColor: isSelected ? 'var(--primary-accent)' : 'transparent',
-                                  color: isSelected ? '#ffffff' : 'var(--text-muted)',
-                                }}
-                              >
-                                {/* CHECK / VISIBILIDAD A LA IZQUIERDA DEL BOTAB */}
-                                <button
-                                  type="button"
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    updateSetting(st.showKey, !isVisible);
-                                    updateSetting(st.partnerKey, !isVisible);
-                                  }}
-                                  className="flex items-center justify-center transition-all cursor-pointer opacity-90 hover:opacity-100 mr-0.5"
-                                  style={{
-                                    color: isSelected ? '#ffffff' : isVisible ? 'var(--primary-accent)' : 'var(--text-muted)',
-                                  }}
-                                  title={isVisible ? `Visible en ${st.label} (Clic para ocultar)` : `Oculto en ${st.label} (Clic para mostrar)`}
-                                >
-                                  {isVisible ? <Check size={12} className="stroke-[3]" /> : <EyeOff size={11} className="opacity-40" />}
-                                </button>
-
-                                <Icon size={12} />
-                                <span>{st.label}</span>
-                              </div>
-                            );
-                          })}
+                        {/* SUICHE DE VISIBILIDAD PARA LA PANTALLA ACTIVA */}
+                        <div className="flex items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const showKey = activePrecargaState === 'qr' ? 'qr_show_logo' : 'precarga_show_logo';
+                              const partnerKey = activePrecargaState === 'qr' ? 'partner_logo_show_qr' : 'partner_logo_show_precarga';
+                              updateSetting(showKey, !isCurrentVisible);
+                              updateSetting(partnerKey, !isCurrentVisible);
+                            }}
+                            className="px-3 py-1.5 rounded-lg border text-xs font-bold flex items-center gap-2 cursor-pointer transition-all shadow-2xs"
+                            style={{
+                              backgroundColor: isCurrentVisible ? 'var(--primary-accent-light)' : 'var(--bg-app)',
+                              borderColor: isCurrentVisible ? 'var(--primary-accent)' : 'var(--border-color)',
+                              color: isCurrentVisible ? 'var(--primary-accent)' : 'var(--text-muted)',
+                            }}
+                          >
+                            {isCurrentVisible ? <Check size={14} className="stroke-[3]" /> : <EyeOff size={14} />}
+                            <span>{isCurrentVisible ? 'Logo Visible' : 'Logo Oculto'}</span>
+                          </button>
                         </div>
                       </div>
 
