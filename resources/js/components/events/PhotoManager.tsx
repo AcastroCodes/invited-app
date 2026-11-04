@@ -258,7 +258,7 @@ export default function PhotoManager({ eventId, activeSubTab, onSubTabChange }: 
   const [showGradientModal, setShowGradientModal] = useState(false);
 
   // Mobile app config states
-  const [mobileActiveView, setMobileActiveView] = useState<'general' | 'welcome' | 'camera' | 'gallery'>('welcome');
+  const [mobileActiveView, setMobileActiveView] = useState<'general' | 'welcome' | 'gps' | 'registro' | 'camera' | 'gallery'>('welcome');
   const [previewView, setPreviewView] = useState<string>('welcome');
   const [activeLogoState, setActiveLogoState] = useState<'precarga' | 'qr' | 'welcome' | 'camera' | 'gallery'>('welcome');
   const [precargaLogoState, setPrecargaLogoState] = useState<'precarga' | 'qr'>('precarga');
@@ -358,20 +358,14 @@ export default function PhotoManager({ eventId, activeSubTab, onSubTabChange }: 
     setSettings((prev: any) => ({ ...prev, [key]: val }));
   };
 
-  const handleTabChange = (view: 'programa' | 'general' | 'welcome' | 'camera' | 'gallery') => {
+  const handleTabChange = (view: 'general' | 'welcome' | 'gps' | 'registro' | 'camera' | 'gallery') => {
     setMobileActiveView(view);
-    if (view === 'programa') {
-      setWelcomeSubTab('precarga');
-      setPreviewView('precarga');
-      setActiveLogoState('precarga');
-    } else if (view === 'general') {
+    if (view === 'general') {
       setPreviewView('welcome');
-    } else if (view === 'welcome') {
-      setWelcomeSubTab('evento');
-      setPreviewView('welcome');
-      setActiveLogoState('welcome');
+      setInfoScreenTarget('bienvenida');
     } else {
       setPreviewView(view);
+      setInfoScreenTarget(view === 'welcome' ? 'bienvenida' : view as any);
       setActiveLogoState(view);
     }
   };
@@ -455,7 +449,7 @@ export default function PhotoManager({ eventId, activeSubTab, onSubTabChange }: 
   };
 
   return (
-    <div className="space-y-6">
+    <div className="flex-1 flex flex-col min-h-0">
 
       {/* MODERATION SUB-TAB */}
       {subTab === 'moderation' && (
@@ -659,7 +653,7 @@ export default function PhotoManager({ eventId, activeSubTab, onSubTabChange }: 
 
       {/* APP MÓVIL SUB-TAB (DPHOTOS CUSTOMIZER FULL) */}
       {subTab === 'app_movil' && (
-        <div className="flex flex-col lg:flex-row gap-5 items-stretch h-[calc(100vh-350px)] max-h-[calc(100vh-350px)]">
+        <div className="flex flex-col lg:flex-row gap-5 items-stretch flex-1 min-h-0 w-full overflow-hidden">
           {/* COLUMNA IZQUIERDA: PREVISUALIZACIÓN DE LA APP MÓVIL (MÓVIL + BOTONES DE ESTADO DE LA DERECHA) */}
           <div className="flex flex-col items-center justify-center h-full shrink-0">
             <div className="flex flex-col items-center justify-center h-full py-0">
@@ -699,7 +693,7 @@ export default function PhotoManager({ eventId, activeSubTab, onSubTabChange }: 
                 </div>
 
                 {/* BOTONES FLOTANTES INTEGRADOS CON LOS COLORES DEL PROYECTO */}
-                {(mobileActiveView === 'general' || mobileActiveView === 'welcome') && (
+                {['general', 'welcome', 'gps', 'registro', 'camera', 'gallery'].includes(mobileActiveView) && (
                   <div 
                     className="absolute right-2 top-2 z-50 flex flex-col gap-1.5 p-1.5 rounded-xl border shadow-2xl shrink-0 backdrop-blur-md"
                     style={{
@@ -708,8 +702,6 @@ export default function PhotoManager({ eventId, activeSubTab, onSubTabChange }: 
                     }}
                   >
                     {[
-                      { id: 'precarga', label: 'Precarga', icon: Hourglass },
-                      { id: 'qr', label: 'Escáner QR', icon: QrCode },
                       { id: 'welcome', label: 'Bienvenida', icon: Tv },
                       { id: 'gps', label: 'Verificación GPS', icon: MapPin },
                       { id: 'registro', label: 'Registro Asistente', icon: UserPlus },
@@ -725,9 +717,8 @@ export default function PhotoManager({ eventId, activeSubTab, onSubTabChange }: 
                           title={`Ver vista de ${viewItem.label}`}
                           onClick={() => {
                             setPreviewView(viewItem.id);
-                            if (['welcome', 'gps', 'registro', 'camera', 'gallery'].includes(viewItem.id)) {
-                              setInfoScreenTarget(viewItem.id === 'welcome' ? 'bienvenida' : viewItem.id as any);
-                            }
+                            setMobileActiveView(viewItem.id as any);
+                            setInfoScreenTarget(viewItem.id === 'welcome' ? 'bienvenida' : viewItem.id as any);
                           }}
                           className="p-1.5 rounded-lg transition-all cursor-pointer flex items-center justify-center"
                           style={{
@@ -759,10 +750,14 @@ export default function PhotoManager({ eventId, activeSubTab, onSubTabChange }: 
                   <span className="font-black text-sm uppercase tracking-wider">PANTALLA</span>
                 </div>
 
-                <div className="flex items-center gap-5 overflow-visible flex-1">
+                <div className="flex items-center gap-2 sm:gap-3 overflow-x-auto flex-1">
                   {[
                     { id: 'general', label: 'General', icon: Sparkles },
-                    { id: 'welcome', label: 'Pantallas', icon: Tv },
+                    { id: 'welcome', label: 'Bienvenida', icon: Tv },
+                    { id: 'gps', label: 'GPS', icon: MapPin },
+                    { id: 'registro', label: 'Registro', icon: UserPlus },
+                    { id: 'camera', label: 'Cámara', icon: Camera },
+                    { id: 'gallery', label: 'Galería', icon: ImageIcon },
                   ].map((tab) => {
                     const Icon = tab.icon;
                     const isActive = mobileActiveView === tab.id;
@@ -770,17 +765,17 @@ export default function PhotoManager({ eventId, activeSubTab, onSubTabChange }: 
                       <button
                         key={tab.id}
                         type="button"
-                        title={!isActive ? tab.label : undefined}
+                        title={tab.label}
                         onClick={() => handleTabChange(tab.id as any)}
-                        className={`flex items-center gap-2 rounded-lg font-extrabold transition-all cursor-pointer ${
+                        className={`flex items-center gap-1.5 rounded-lg font-extrabold transition-all cursor-pointer whitespace-nowrap shrink-0 ${
                           isActive
-                            ? 'bg-white text-[var(--primary-accent)] shadow-2xl text-sm px-5 py-2 -my-2.5 z-30 scale-105 border-[3px]'
-                            : 'bg-white/20 text-white hover:bg-white/35 p-1.5'
+                            ? 'bg-white text-[var(--primary-accent)] shadow-2xl text-xs sm:text-sm px-3.5 sm:px-4 py-1.5 -my-1 z-30 scale-105 border-[2.5px]'
+                            : 'bg-white/20 text-white hover:bg-white/35 px-2.5 py-1 text-xs'
                         }`}
                         style={isActive ? { borderColor: 'var(--primary-accent)' } : undefined}
                       >
-                        <Icon size={isActive ? 18 : 17} />
-                        {isActive && <span>{tab.label}</span>}
+                        <Icon size={isActive ? 16 : 15} />
+                        <span>{tab.label}</span>
                       </button>
                     );
                   })}
@@ -1325,23 +1320,24 @@ export default function PhotoManager({ eventId, activeSubTab, onSubTabChange }: 
                           );
                         })()}
 
-                        {/* 2.2.2 SUB-PESTAÑA CONTENEDOR EN BIENVENIDA (ESTRUCTURA EXACTA A PRECARGA/QR) */}
+                        {/* 2.2.2 SUB-PESTAÑA CONTENEDOR EN GENERAL (FONDO GENERAL DE PANTALLA Y CONTENEDOR GENERAL DE MENSAJE) */}
 
                         {generalSubTab === 'fondos' && (() => {
                           const activeLeftTarget = precargaContainerTarget === 'boton' ? 'fondo' : precargaContainerTarget;
                           const isFondoTarget = activeLeftTarget === 'fondo';
-                          const prefix = isFondoTarget ? 'welcome_screen' : 'welcome_card';
+                          const prefix = isFondoTarget ? 'screen' : 'container';
+                          const fallbackPrefix = isFondoTarget ? 'welcome_screen' : 'welcome_card';
                           const bgTypeKey = `${prefix}_bg_type`;
                           const bgColorKey = `${prefix}_bg_color`;
                           const gradKey = `${prefix}_gradient_data`;
                           const imageKey = `${prefix}_image_url`;
                           const videoRotateKey = `${prefix}_video_rotate`;
                           const useMediaKey = `${prefix}_use_media`;
-                          const useMedia = settings[useMediaKey] ?? true;
+                          const useMedia = settings[useMediaKey] ?? settings[`${fallbackPrefix}_use_media`] ?? true;
 
-                          const imageUrl = settings[imageKey] || '';
-                          const bgType = settings[bgTypeKey] || 'color';
-                          const videoRotate = !!settings[videoRotateKey];
+                          const imageUrl = settings[imageKey] || settings[`${fallbackPrefix}_image_url`] || '';
+                          const bgType = settings[bgTypeKey] || settings[`${fallbackPrefix}_bg_type`] || 'color';
+                          const videoRotate = !!(settings[videoRotateKey] ?? settings[`${fallbackPrefix}_video_rotate`]);
 
                           const buttonPrefix = buttonState === 'hover' ? 'button_hover' : 'button';
                           const buttonImageKey = `${buttonPrefix}_image_url`;
@@ -1355,7 +1351,7 @@ export default function PhotoManager({ eventId, activeSubTab, onSubTabChange }: 
 
                           return (
                             <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-                              {/* COLUMNA IZQUIERDA: CONTENEDORES (FONDO / MENSAJE) */}
+                              {/* COLUMNA IZQUIERDA: CONTENEDORES (FONDO GENERAL / CONTENEDOR MENSAJE) */}
                               <div className="rounded-2xl p-3 border space-y-3 shadow-sm flex flex-col justify-between" style={{ backgroundColor: 'var(--bg-card)', borderColor: 'var(--border-color)' }}>
                                 <div>
                                   <div className="pb-2 border-b flex items-center justify-between gap-2" style={{ borderColor: 'var(--border-color)' }}>
@@ -1363,10 +1359,10 @@ export default function PhotoManager({ eventId, activeSubTab, onSubTabChange }: 
                                       <Palette size={20} style={{ color: 'var(--primary-accent)' }} className="shrink-0" />
                                       <div className="flex flex-col leading-tight">
                                         <h3 className="text-xs font-extrabold uppercase tracking-wider" style={{ color: 'var(--text-main)' }}>
-                                          Contenedores ({activeLeftTarget === 'fondo' ? 'Fondo' : 'Mensaje'})
+                                          Contenedores ({activeLeftTarget === 'fondo' ? 'Fondo General' : 'Mensaje'})
                                         </h3>
                                         <span className="text-[10px] font-semibold opacity-75 mt-0.5" style={{ color: 'var(--text-muted)' }}>
-                                          Estilos y fondos de pantalla de bienvenida
+                                          {isFondoTarget ? 'Fondo general de la pantalla' : 'Estilo y contenedor general de mensajes'}
                                         </span>
                                       </div>
                                     </div>
@@ -1382,7 +1378,10 @@ export default function PhotoManager({ eventId, activeSubTab, onSubTabChange }: 
                                           <button
                                             key={cTarget.id}
                                             type="button"
-                                            onClick={() => setPrecargaContainerTarget(cTarget.id as any)}
+                                            onClick={() => {
+                                              setPrecargaContainerTarget(cTarget.id as any);
+                                              setContainerTarget(cTarget.id as any);
+                                            }}
                                             className="botab-item"
                                             style={{
                                               backgroundColor: isCTargetActive ? 'var(--primary-accent)' : 'transparent',
@@ -1408,7 +1407,10 @@ export default function PhotoManager({ eventId, activeSubTab, onSubTabChange }: 
                                             <input
                                               type="checkbox"
                                               checked={videoRotate}
-                                              onChange={(e) => updateSetting(videoRotateKey, e.target.checked)}
+                                              onChange={(e) => {
+                                                updateSetting(videoRotateKey, e.target.checked);
+                                                updateSetting(`${fallbackPrefix}_video_rotate`, e.target.checked);
+                                              }}
                                               className="rounded border-gray-400 focus:ring-0 h-3 w-3 cursor-pointer"
                                               style={{ accentColor: 'var(--primary-accent)' }}
                                             />
@@ -1418,7 +1420,10 @@ export default function PhotoManager({ eventId, activeSubTab, onSubTabChange }: 
                                             <input
                                               type="checkbox"
                                               checked={useMedia}
-                                              onChange={(e) => updateSetting(useMediaKey, e.target.checked)}
+                                              onChange={(e) => {
+                                                updateSetting(useMediaKey, e.target.checked);
+                                                updateSetting(`${fallbackPrefix}_use_media`, e.target.checked);
+                                              }}
                                               className="rounded border-gray-400 focus:ring-0 h-3 w-3 cursor-pointer"
                                               style={{ accentColor: 'var(--primary-accent)' }}
                                             />
@@ -1432,7 +1437,14 @@ export default function PhotoManager({ eventId, activeSubTab, onSubTabChange }: 
                                           <div className="relative w-full h-full rounded-xl overflow-hidden group bg-black/40 flex items-center justify-center">
                                             <img src={imageUrl} alt="Imagen de fondo" className="w-full h-full object-contain" />
                                             <div className="absolute inset-0 bg-black/60 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center gap-2">
-                                              <button type="button" onClick={() => updateSetting(imageKey, '')} className="p-2 bg-red-500/80 rounded-lg text-white hover:bg-red-600 transition-colors">
+                                              <button
+                                                type="button"
+                                                onClick={() => {
+                                                  updateSetting(imageKey, '');
+                                                  updateSetting(`${fallbackPrefix}_image_url`, '');
+                                                }}
+                                                className="p-2 bg-red-500/80 rounded-lg text-white hover:bg-red-600 transition-colors"
+                                              >
                                                 <Trash2 size={16} />
                                               </button>
                                             </div>
@@ -1453,8 +1465,12 @@ export default function PhotoManager({ eventId, activeSubTab, onSubTabChange }: 
                                                   const isVideo = file.type.startsWith('video/');
                                                   const reader = new FileReader();
                                                   reader.onload = (ev) => {
-                                                    updateSetting(imageKey, ev.target?.result);
-                                                    updateSetting(bgTypeKey, isVideo ? 'video' : 'image');
+                                                    const result = ev.target?.result as string;
+                                                    const typeStr = isVideo ? 'video' : 'image';
+                                                    updateSetting(imageKey, result);
+                                                    updateSetting(bgTypeKey, typeStr);
+                                                    updateSetting(`${fallbackPrefix}_image_url`, result);
+                                                    updateSetting(`${fallbackPrefix}_bg_type`, typeStr);
                                                   };
                                                   reader.readAsDataURL(file);
                                                 }
@@ -1474,18 +1490,75 @@ export default function PhotoManager({ eventId, activeSubTab, onSubTabChange }: 
                                           eventColors={eventColors.length > 0 ? eventColors : ['#E07A5F', '#F2CC8F', '#52B788', '#E63946', '#0A0A0A', '#1E1B4B']}
                                           eventColorImage={eventColorImage}
                                           styleConfig={{
-                                            backgroundColor: settings[bgColorKey] || (isFondoTarget ? '#0f172a' : '#000000'),
-                                            borderWidth: settings[`${prefix}_border_width`] ?? 0,
-                                            borderStyle: settings[`${prefix}_border_style`] || 'solid',
-                                            borderColor: settings[`${prefix}_border_color`] || '#E07A5F',
-                                            borderRadius: settings[`${prefix}_border_radius`] ?? (isFondoTarget ? 0 : 16),
+                                            backgroundColor: (settings[bgTypeKey] === 'gradient' || settings[`${fallbackPrefix}_bg_type`] === 'gradient') && (settings[gradKey] || settings[`${fallbackPrefix}_gradient_data`])
+                                              ? (typeof (settings[gradKey] || settings[`${fallbackPrefix}_gradient_data`]) === 'string'
+                                                  ? (settings[gradKey] || settings[`${fallbackPrefix}_gradient_data`])
+                                                  : settings[bgColorKey] || settings[`${fallbackPrefix}_bg_color`] || (isFondoTarget ? '#0a0a0a' : '#0f172a'))
+                                              : (settings[bgColorKey] || settings[`${fallbackPrefix}_bg_color`] || (isFondoTarget ? '#0a0a0a' : '#0f172a')),
+                                            borderWidth: settings[`${prefix}_border_width`] ?? settings[`${fallbackPrefix}_border_width`] ?? 0,
+                                            borderStyle: settings[`${prefix}_border_style`] || settings[`${fallbackPrefix}_border_style`] || 'solid',
+                                            borderColor: settings[`${prefix}_border_color`] || settings[`${fallbackPrefix}_border_color`] || '#E07A5F',
+                                            borderRadius: settings[`${prefix}_border_radius`] ?? settings[`${fallbackPrefix}_border_radius`] ?? (isFondoTarget ? 0 : 24),
+                                            shadowColor: settings[`${prefix}_shadow_color`] || settings[`${fallbackPrefix}_shadow_color`] || '#000000',
+                                            shadowBlur: settings[`${prefix}_shadow_blur`] ?? settings[`${fallbackPrefix}_shadow_blur`] ?? 0,
+                                            shadowOffsetX: settings[`${prefix}_shadow_offset_x`] ?? settings[`${fallbackPrefix}_shadow_offset_x`] ?? 0,
+                                            shadowOffsetY: settings[`${prefix}_shadow_offset_y`] ?? settings[`${fallbackPrefix}_shadow_offset_y`] ?? 0,
                                           }}
-                                          onChange={(updated) => {
+                                          onChange={(updated: any) => {
                                             const selectedColor = updated.backgroundColor || updated.fillColor;
-                                            if (selectedColor) updateSetting(bgColorKey, selectedColor);
-                                            if (updated.borderWidth !== undefined) updateSetting(`${prefix}_border_width`, updated.borderWidth);
-                                            if (updated.borderColor !== undefined) updateSetting(`${prefix}_border_color`, updated.borderColor);
-                                            if (updated.borderRadius !== undefined) updateSetting(`${prefix}_border_radius`, updated.borderRadius);
+                                            const selectedGradient = updated.fillGradient;
+
+                                            if (updated.fillType === 'gradient' && selectedGradient) {
+                                              updateSetting(bgTypeKey, 'gradient');
+                                              updateSetting(gradKey, selectedGradient);
+                                              updateSetting(`${fallbackPrefix}_bg_type`, 'gradient');
+                                              updateSetting(`${fallbackPrefix}_gradient_data`, selectedGradient);
+                                            } else if (selectedColor) {
+                                              if (typeof selectedColor === 'string' && selectedColor.includes('gradient')) {
+                                                updateSetting(bgTypeKey, 'gradient');
+                                                updateSetting(gradKey, selectedColor);
+                                                updateSetting(`${fallbackPrefix}_bg_type`, 'gradient');
+                                                updateSetting(`${fallbackPrefix}_gradient_data`, selectedColor);
+                                              } else {
+                                                updateSetting(bgTypeKey, 'color');
+                                                updateSetting(bgColorKey, selectedColor);
+                                                updateSetting(`${fallbackPrefix}_bg_type`, 'color');
+                                                updateSetting(`${fallbackPrefix}_bg_color`, selectedColor);
+                                              }
+                                            }
+
+                                            if (updated.borderWidth !== undefined) {
+                                              updateSetting(`${prefix}_border_width`, updated.borderWidth);
+                                              updateSetting(`${fallbackPrefix}_border_width`, updated.borderWidth);
+                                            }
+                                            if (updated.borderStyle !== undefined) {
+                                              updateSetting(`${prefix}_border_style`, updated.borderStyle);
+                                              updateSetting(`${fallbackPrefix}_border_style`, updated.borderStyle);
+                                            }
+                                            if (updated.borderColor !== undefined) {
+                                              updateSetting(`${prefix}_border_color`, updated.borderColor);
+                                              updateSetting(`${fallbackPrefix}_border_color`, updated.borderColor);
+                                            }
+                                            if (updated.borderRadius !== undefined) {
+                                              updateSetting(`${prefix}_border_radius`, updated.borderRadius);
+                                              updateSetting(`${fallbackPrefix}_border_radius`, updated.borderRadius);
+                                            }
+                                            if (updated.shadowColor !== undefined) {
+                                              updateSetting(`${prefix}_shadow_color`, updated.shadowColor);
+                                              updateSetting(`${fallbackPrefix}_shadow_color`, updated.shadowColor);
+                                            }
+                                            if (updated.shadowBlur !== undefined) {
+                                              updateSetting(`${prefix}_shadow_blur`, updated.shadowBlur);
+                                              updateSetting(`${fallbackPrefix}_shadow_blur`, updated.shadowBlur);
+                                            }
+                                            if (updated.shadowOffsetX !== undefined) {
+                                              updateSetting(`${prefix}_shadow_offset_x`, updated.shadowOffsetX);
+                                              updateSetting(`${fallbackPrefix}_shadow_offset_x`, updated.shadowOffsetX);
+                                            }
+                                            if (updated.shadowOffsetY !== undefined) {
+                                              updateSetting(`${prefix}_shadow_offset_y`, updated.shadowOffsetY);
+                                              updateSetting(`${fallbackPrefix}_shadow_offset_y`, updated.shadowOffsetY);
+                                            }
                                           }}
                                         />
                                       </div>
@@ -1496,8 +1569,10 @@ export default function PhotoManager({ eventId, activeSubTab, onSubTabChange }: 
                                           <button
                                             type="button"
                                             onClick={() => {
-                                              const curr = parseInt(settings[`${prefix}_border_radius`] ?? (isFondoTarget ? '0' : '16'));
-                                              updateSetting(`${prefix}_border_radius`, Math.max(0, curr - 2));
+                                              const curr = parseInt(settings[`${prefix}_border_radius`] ?? settings[`${fallbackPrefix}_border_radius`] ?? (isFondoTarget ? '0' : '24'));
+                                              const nextVal = Math.max(0, curr - 2);
+                                              updateSetting(`${prefix}_border_radius`, nextVal);
+                                              updateSetting(`${fallbackPrefix}_border_radius`, nextVal);
                                             }}
                                             className="w-8 h-full flex items-center justify-center border-r shrink-0 cursor-pointer"
                                             style={{ backgroundColor: 'var(--bg-card)', borderColor: 'var(--border-color)', color: 'var(--primary-accent)' }}
@@ -1509,8 +1584,12 @@ export default function PhotoManager({ eventId, activeSubTab, onSubTabChange }: 
                                               type="number"
                                               min={0}
                                               max={50}
-                                              value={settings[`${prefix}_border_radius`] ?? (isFondoTarget ? 0 : 16)}
-                                              onChange={(e) => updateSetting(`${prefix}_border_radius`, parseInt(e.target.value) || 0)}
+                                              value={settings[`${prefix}_border_radius`] ?? settings[`${fallbackPrefix}_border_radius`] ?? (isFondoTarget ? 0 : 24)}
+                                              onChange={(e) => {
+                                                const nextVal = parseInt(e.target.value) || 0;
+                                                updateSetting(`${prefix}_border_radius`, nextVal);
+                                                updateSetting(`${fallbackPrefix}_border_radius`, nextVal);
+                                              }}
                                               className="w-full h-full text-center bg-transparent outline-none font-bold text-xs"
                                               style={{ color: 'var(--text-main)' }}
                                             />
@@ -1519,8 +1598,10 @@ export default function PhotoManager({ eventId, activeSubTab, onSubTabChange }: 
                                           <button
                                             type="button"
                                             onClick={() => {
-                                              const curr = parseInt(settings[`${prefix}_border_radius`] ?? (isFondoTarget ? '0' : '16'));
-                                              updateSetting(`${prefix}_border_radius`, Math.min(50, curr + 2));
+                                              const curr = parseInt(settings[`${prefix}_border_radius`] ?? settings[`${fallbackPrefix}_border_radius`] ?? (isFondoTarget ? '0' : '24'));
+                                              const nextVal = Math.min(50, curr + 2);
+                                              updateSetting(`${prefix}_border_radius`, nextVal);
+                                              updateSetting(`${fallbackPrefix}_border_radius`, nextVal);
                                             }}
                                             className="w-8 h-full flex items-center justify-center border-l shrink-0 cursor-pointer"
                                             style={{ backgroundColor: 'var(--bg-card)', borderColor: 'var(--border-color)', color: 'var(--primary-accent)' }}
@@ -1541,23 +1622,23 @@ export default function PhotoManager({ eventId, activeSubTab, onSubTabChange }: 
                                               type="checkbox"
                                               checked={
                                                 isFondoTarget
-                                                  ? (settings.welcome_screen_glass_enabled ?? false)
-                                                  : (settings.welcome_card_glass_enabled ?? true)
+                                                  ? (settings.screen_glass_enabled ?? settings.welcome_screen_glass_enabled ?? false)
+                                                  : (settings.container_glass_enabled ?? settings.welcome_card_glass_enabled ?? true)
                                               }
                                               onChange={(e) => {
-                                                const key = isFondoTarget ? 'welcome_screen_glass_enabled' : 'welcome_card_glass_enabled';
-                                                updateSetting(key, e.target.checked);
+                                                updateSetting(`${prefix}_glass_enabled`, e.target.checked);
+                                                updateSetting(`${fallbackPrefix}_glass_enabled`, e.target.checked);
                                               }}
                                               className="sr-only peer"
                                             />
                                             <div
                                               className="w-4 h-4 rounded border flex items-center justify-center transition-all peer-checked:border-[var(--primary-accent)] peer-checked:bg-[var(--primary-accent)]"
                                               style={{
-                                                borderColor: (isFondoTarget ? (settings.welcome_screen_glass_enabled ?? false) : (settings.welcome_card_glass_enabled ?? true)) ? 'var(--primary-accent)' : 'var(--border-color)',
-                                                backgroundColor: (isFondoTarget ? (settings.welcome_screen_glass_enabled ?? false) : (settings.welcome_card_glass_enabled ?? true)) ? 'var(--primary-accent)' : 'var(--bg-card)',
+                                                borderColor: (isFondoTarget ? (settings.screen_glass_enabled ?? settings.welcome_screen_glass_enabled ?? false) : (settings.container_glass_enabled ?? settings.welcome_card_glass_enabled ?? true)) ? 'var(--primary-accent)' : 'var(--border-color)',
+                                                backgroundColor: (isFondoTarget ? (settings.screen_glass_enabled ?? settings.welcome_screen_glass_enabled ?? false) : (settings.container_glass_enabled ?? settings.welcome_card_glass_enabled ?? true)) ? 'var(--primary-accent)' : 'var(--bg-card)',
                                               }}
                                             >
-                                              {(isFondoTarget ? (settings.welcome_screen_glass_enabled ?? false) : (settings.welcome_card_glass_enabled ?? true)) && (
+                                              {(isFondoTarget ? (settings.screen_glass_enabled ?? settings.welcome_screen_glass_enabled ?? false) : (settings.container_glass_enabled ?? settings.welcome_card_glass_enabled ?? true)) && (
                                                 <Check size={11} className="text-white stroke-[3]" />
                                               )}
                                             </div>
@@ -1566,7 +1647,7 @@ export default function PhotoManager({ eventId, activeSubTab, onSubTabChange }: 
 
                                         <div
                                           className={`flex items-center h-9 rounded-xl border px-3 transition-opacity ${
-                                            !(isFondoTarget ? (settings.welcome_screen_glass_enabled ?? false) : (settings.welcome_card_glass_enabled ?? true)) ? 'opacity-40 pointer-events-none' : ''
+                                            !(isFondoTarget ? (settings.screen_glass_enabled ?? settings.welcome_screen_glass_enabled ?? false) : (settings.container_glass_enabled ?? settings.welcome_card_glass_enabled ?? true)) ? 'opacity-40 pointer-events-none' : ''
                                           }`}
                                           style={{
                                             backgroundColor: 'var(--bg-app)',
@@ -1578,8 +1659,12 @@ export default function PhotoManager({ eventId, activeSubTab, onSubTabChange }: 
                                             min="0"
                                             max="100"
                                             step="1"
-                                            value={settings[`${prefix}_bg_opacity`] ?? 100}
-                                            onChange={(e) => updateSetting(`${prefix}_bg_opacity`, parseInt(e.target.value))}
+                                            value={settings[`${prefix}_bg_opacity`] ?? settings[`${fallbackPrefix}_bg_opacity`] ?? (isFondoTarget ? 100 : 75)}
+                                            onChange={(e) => {
+                                              const nextVal = parseInt(e.target.value);
+                                              updateSetting(`${prefix}_bg_opacity`, nextVal);
+                                              updateSetting(`${fallbackPrefix}_bg_opacity`, nextVal);
+                                            }}
                                             className="w-full accent-[var(--primary-accent)] cursor-pointer h-1.5 bg-gray-300 dark:bg-gray-700 rounded-lg appearance-none"
                                           />
                                         </div>
@@ -4053,14 +4138,14 @@ export default function PhotoManager({ eventId, activeSubTab, onSubTabChange }: 
                   </div>
                 )}
 
-                {/* 2. BIENVENIDA TAB (PANTALLAS) */}
-                {mobileActiveView === 'welcome' && (
+                {/* 2. PANTALLAS ESPECÍFICAS (BIENVENIDA, GPS, REGISTRO, CÁMARA, GALERÍA) */}
+                {mobileActiveView !== 'general' && (
                   <div className="space-y-4">
                     {/* CONTENIDO DE PANTALLAS (INFORMACIÓN Y TEXTOS) */}
                     <div className="space-y-4">
                         {true && (
                           <div className="rounded-2xl p-5 border space-y-4 shadow-sm" style={{ backgroundColor: 'var(--bg-card)', borderColor: 'var(--border-color)' }}>
-                            <div className="pb-3 border-b flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3" style={{ borderColor: 'var(--border-color)' }}>
+                            <div className="pb-3 border-b flex items-center justify-between gap-3" style={{ borderColor: 'var(--border-color)' }}>
                               <h3 className="text-xs font-extrabold uppercase tracking-wider flex items-center gap-2" style={{ color: 'var(--text-main)' }}>
                                 {infoScreenTarget === 'camera' ? (
                                   <>
@@ -4072,7 +4157,7 @@ export default function PhotoManager({ eventId, activeSubTab, onSubTabChange }: 
                                   </>
                                 ) : infoScreenTarget === 'gps' ? (
                                   <>
-                                    <MapPin size={16} style={{ color: 'var(--primary-accent)' }} /> GPS
+                                    <MapPin size={16} style={{ color: 'var(--primary-accent)' }} /> Verificación GPS
                                   </>
                                 ) : infoScreenTarget === 'registro' ? (
                                   <>
@@ -4084,36 +4169,6 @@ export default function PhotoManager({ eventId, activeSubTab, onSubTabChange }: 
                                   </>
                                 )}
                               </h3>
-
-                              {/* SELECTOR DE PANTALLA ARRIBA A LA DERECHA */}
-                              <div className="botab-container" style={{ backgroundColor: 'var(--bg-app)', borderColor: 'var(--border-color)' }}>
-                                {[
-                                  { id: 'bienvenida', label: 'Bienvenida' },
-                                  { id: 'gps', label: 'GPS' },
-                                  { id: 'registro', label: 'Registro' },
-                                  { id: 'camera', label: 'Cámara' },
-                                  { id: 'gallery', label: 'Galería' },
-                                ].map((screenItem) => {
-                                  const isScreenActive = infoScreenTarget === screenItem.id;
-                                  return (
-                                    <button
-                                      key={screenItem.id}
-                                      type="button"
-                                      onClick={() => {
-                                        setInfoScreenTarget(screenItem.id as any);
-                                        setPreviewView(screenItem.id === 'bienvenida' ? 'welcome' : screenItem.id);
-                                      }}
-                                      className="botab-item"
-                                      style={{
-                                        backgroundColor: isScreenActive ? 'var(--primary-accent)' : 'transparent',
-                                        color: isScreenActive ? '#ffffff' : 'var(--text-muted)',
-                                      }}
-                                    >
-                                      {screenItem.label}
-                                    </button>
-                                  );
-                                })}
-                              </div>
                             </div>
 
                             {/* CONTENIDO 1: BIENVENIDA */}

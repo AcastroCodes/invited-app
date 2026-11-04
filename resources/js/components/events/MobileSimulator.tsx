@@ -212,31 +212,43 @@ export default function MobileSimulator({
     // --- Reproduce getContainerStyles() from EventLogin.tsx ---
     const getContainerStyles = (): React.CSSProperties => {
         const useCardMedia = (settings.welcome_card_use_media ?? settings.container_use_media ?? true);
-        const bgImg = useCardMedia ? (settings.container_image_url || settings.welcome_card_image_url) : '';
-        const bgType = settings.container_bg_type || settings.welcome_card_bg_type || (bgImg ? "image" : "color");
-        const bgColor = settings.container_bg_color || settings.welcome_card_bg_color || "#000000";
-        const bgOpacity = settings.container_bg_opacity !== undefined
-            ? settings.container_bg_opacity
-            : (settings.welcome_card_bg_opacity !== undefined ? settings.welcome_card_bg_opacity : (bgImg ? 30 : "50"));
-        const borderRadius = settings.container_border_radius !== undefined
-            ? settings.container_border_radius
-            : (settings.welcome_card_border_radius !== undefined ? settings.welcome_card_border_radius : "24");
+        const bgImg = useCardMedia ? (settings.welcome_card_image_url || settings.container_image_url) : '';
+        const bgType = settings.welcome_card_bg_type || settings.container_bg_type || (bgImg ? "image" : "color");
+        const bgColor = settings.welcome_card_bg_color || settings.container_bg_color || "#0f172a";
+        const bgOpacity = settings.welcome_card_bg_opacity !== undefined
+            ? settings.welcome_card_bg_opacity
+            : (settings.container_bg_opacity !== undefined ? settings.container_bg_opacity : (bgImg ? 30 : 75));
+        const borderRadius = settings.welcome_card_border_radius !== undefined
+            ? settings.welcome_card_border_radius
+            : (settings.container_border_radius !== undefined ? settings.container_border_radius : 24);
+        const isGlass = settings.welcome_card_glass_enabled ?? settings.container_glass_enabled ?? true;
 
         let innerBackground = "transparent";
         let innerBackgroundImage = "none";
 
         if (bgType === "color") {
-            const opacityHex = Math.round((parseInt(bgOpacity) || 0) * 2.55).toString(16).padStart(2, "0");
-            innerBackground = `${bgColor}${opacityHex}`;
+            const op = (parseInt(String(bgOpacity)) || 0) / 100;
+            if (bgColor.startsWith('#')) {
+                const r = parseInt(bgColor.slice(1, 3) || '00', 16);
+                const g = parseInt(bgColor.slice(3, 5) || '00', 16);
+                const b = parseInt(bgColor.slice(5, 7) || '00', 16);
+                innerBackground = `rgba(${r}, ${g}, ${b}, ${isGlass ? 0.4 * op : op})`;
+            } else if (bgColor.startsWith('rgb(')) {
+                innerBackground = bgColor.replace('rgb(', 'rgba(').replace(')', `, ${isGlass ? 0.4 * op : op})`);
+            } else if (bgColor.startsWith('rgba(')) {
+                innerBackground = bgColor;
+            } else {
+                innerBackground = bgColor;
+            }
         } else if (bgType === "gradient") {
-            const gradData = settings.container_gradient_data || settings.welcome_card_gradient_data;
+            const gradData = settings.welcome_card_gradient_data || settings.container_gradient_data;
             if (gradData) {
                 innerBackgroundImage = activeGenerateGradient(gradData);
             } else {
-                const angle = settings.container_gradient_angle || "180";
-                const from = settings.container_gradient_from || "#000000";
-                const to = settings.container_gradient_to || "#ffffff";
-                const opacityHex = Math.round((parseInt(settings.container_gradient_opacity || "100") || 0) * 2.55).toString(16).padStart(2, "0");
+                const angle = settings.welcome_card_gradient_angle || settings.container_gradient_angle || "180";
+                const from = settings.welcome_card_gradient_from || settings.container_gradient_from || "#000000";
+                const to = settings.welcome_card_gradient_to || settings.container_gradient_to || "#ffffff";
+                const opacityHex = Math.round((parseInt(settings.welcome_card_gradient_opacity || settings.container_gradient_opacity || "100") || 0) * 2.55).toString(16).padStart(2, "0");
                 innerBackgroundImage = `linear-gradient(${angle}deg, ${from}${opacityHex}, ${to}${opacityHex})`;
             }
         } else if (bgType === "image" || bgType === "video" || (bgImg && bgType !== "gradient")) {
@@ -245,22 +257,26 @@ export default function MobileSimulator({
             }
         }
 
-        const borderWidth = settings.container_border_width ?? settings.welcome_card_border_width ?? 0;
-        const borderStyle = settings.container_border_style || settings.welcome_card_border_style || "solid";
-        const borderColor = settings.container_border_color || settings.welcome_card_border_color || "#E07A5F";
-        const shadowBlur = settings.container_shadow_blur ?? 0;
-        const shadowColor = settings.container_shadow_color || "#000000";
-        const shadowX = settings.container_shadow_offset_x ?? 0;
-        const shadowY = settings.container_shadow_offset_y ?? 0;
+        const borderWidth = settings.welcome_card_border_width ?? settings.container_border_width ?? 0;
+        const borderStyle = settings.welcome_card_border_style || settings.container_border_style || "solid";
+        const borderColor = settings.welcome_card_border_color || settings.container_border_color || "#E07A5F";
+        const shadowBlur = settings.welcome_card_shadow_blur ?? settings.container_shadow_blur ?? 0;
+        const shadowColor = settings.welcome_card_shadow_color || settings.container_shadow_color || "#000000";
+        const shadowX = settings.welcome_card_shadow_offset_x ?? settings.container_shadow_offset_x ?? 0;
+        const shadowY = settings.welcome_card_shadow_offset_y ?? settings.container_shadow_offset_y ?? 0;
 
         const styles: React.CSSProperties = {
             borderRadius: `${borderRadius}px`,
-            backgroundColor: innerBackground,
-            backgroundImage: innerBackgroundImage !== "none" ? innerBackgroundImage : undefined,
-            borderWidth: borderWidth > 0 && borderStyle !== "none" ? `${borderWidth}px` : undefined,
-            borderStyle: borderWidth > 0 && borderStyle !== "none" ? borderStyle : undefined,
-            borderColor: borderWidth > 0 && borderStyle !== "none" ? borderColor : undefined,
+            backgroundColor: bgImg ? undefined : innerBackground,
+            backgroundImage: bgImg ? undefined : (innerBackgroundImage !== "none" ? innerBackgroundImage : undefined),
+            borderWidth: borderWidth > 0 && borderStyle !== "none" ? `${borderWidth}px` : 0,
+            borderStyle: borderWidth > 0 && borderStyle !== "none" ? borderStyle : 'none',
+            borderColor: borderWidth > 0 && borderStyle !== "none" ? borderColor : 'transparent',
             boxShadow: (shadowBlur || shadowX || shadowY) ? `${shadowX}px ${shadowY}px ${shadowBlur}px ${shadowColor}` : undefined,
+            backdropFilter: isGlass ? 'blur(12px)' : undefined,
+            WebkitBackdropFilter: isGlass ? 'blur(12px)' : undefined,
+            backgroundClip: 'padding-box',
+            isolation: 'isolate',
             fontFamily: settings.global_text_font_family || "Inter",
         };
 
@@ -333,7 +349,7 @@ export default function MobileSimulator({
                     const parsed = typeof gradData === 'string'
                         ? JSON.parse(gradData)
                         : gradData;
-                        
+
                     if (parsed && Array.isArray(parsed.stops)) {
                         const visibleStops = parsed.stops.filter((s: any) => !s.hidden).sort((a: any, b: any) => a.position - b.position);
                         if (visibleStops.length > 0) {
@@ -359,7 +375,7 @@ export default function MobileSimulator({
         }
         return colors;
     };
-    
+
     const galleryGradientColors = getGalleryGradientColors();
     const galleryHasGradient = (settings.bar_bg_type || settings.container_bg_type || "color") === "gradient";
     const gallerySolidColor = settings.bar_bg_color || settings.container_bg_color || "#ffffff";
@@ -373,10 +389,10 @@ export default function MobileSimulator({
             : `/storage/${rawLogo}`
         : null;
 
-    const rawPartnerLogo = event?.partner_logo_url 
-        || event?.partner_logo 
-        || event?.partner?.logo_url 
-        || event?.partner?.logo 
+    const rawPartnerLogo = event?.partner_logo_url
+        || event?.partner_logo
+        || event?.partner?.logo_url
+        || event?.partner?.logo
         || data?.branding?.logo;
 
     const partnerLogoUrl = rawPartnerLogo
@@ -436,9 +452,9 @@ export default function MobileSimulator({
     };
 
     const getLogoStyle = (
-        vPos = 'top', 
-        hPos = 'center', 
-        size = 60, 
+        vPos = 'top',
+        hPos = 'center',
+        size = 60,
         unit = 'px',
         mTop = 0,
         mBottom = 0,
@@ -496,14 +512,14 @@ export default function MobileSimulator({
     };
 
     // El contenedor MobileSimulator tiene 296px de ancho real (320px - 24px de bordes)
-    const winWidth = 296; 
+    const winWidth = 296;
     const dockWidth = 236; // 296 (winWidth) - 54 (left) - 6 (right) = 236
     const dockHeight = 42; // Height of the dock
-    
-    const cxDock = 199; 
-    const R = 30; 
-    const r = 10; 
-    const dy = 0; 
+
+    const cxDock = 199;
+    const R = 30;
+    const r = 10;
+    const dy = 0;
     const val = Math.pow(R + r, 2) - Math.pow(r + dy, 2);
     const dx = val > 0 ? Math.sqrt(val) : 0;
     const cxf_left = cxDock - dx;
@@ -513,15 +529,15 @@ export default function MobileSimulator({
     const Tx_right = cxDock + (R * dx) / (R + r);
     const Ty_right = -dy + (R * (r + dy)) / (R + r);
 
-    const franjaWidth = (winWidth * 0.65) - 54; 
+    const franjaWidth = (winWidth * 0.65) - 54;
     const numSlots = 3;
-    const highlightIndex = 0; 
+    const highlightIndex = 0;
     const slotWidth = (franjaWidth - 16) / numSlots;
     const mountainCx = 8 + slotWidth * highlightIndex + slotWidth / 2 + 4;
 
-    const h_R = 19; 
-    const h_r = 9;  
-    const h_dy = -1; 
+    const h_R = 19;
+    const h_r = 9;
+    const h_dy = -1;
 
     const h_val = Math.pow(h_R + h_r, 2) - Math.pow(h_r + h_dy, 2);
     const h_dx = Math.sqrt(h_val > 0 ? h_val : 0);
@@ -657,6 +673,23 @@ export default function MobileSimulator({
                     const isCardVideo = (cardBgType === 'video' || String(cardImg || '').startsWith('data:video') || String(cardImg || '').match(/\.(mp4|webm|ogg)$/i)) && cardImg;
                     const cardVideoRotate = settings.precarga_card_video_rotate || settings.container_video_rotate;
 
+                    const cardEffectiveBgColor = cardBgType === 'gradient' && cardGradient
+                        ? undefined
+                        : (() => {
+                            const effectiveOpacity = cardImg && cardOpacity > 0.8 ? 0.35 : cardOpacity;
+                            if (cardBgColor.startsWith('#')) {
+                                const r = parseInt(cardBgColor.slice(1, 3) || '00', 16);
+                                const g = parseInt(cardBgColor.slice(3, 5) || '00', 16);
+                                const b = parseInt(cardBgColor.slice(5, 7) || '00', 16);
+                                return `rgba(${r}, ${g}, ${b}, ${isGlass ? 0.4 * effectiveOpacity : effectiveOpacity})`;
+                            }
+                            if (cardBgColor.startsWith('rgb(')) {
+                                return cardBgColor.replace('rgb(', 'rgba(').replace(')', `, ${isGlass ? 0.4 * effectiveOpacity : effectiveOpacity})`);
+                            }
+                            return isGlass ? `rgba(0, 0, 0, ${0.4 * effectiveOpacity})` : cardBgColor;
+                        })();
+                    const cardEffectiveBgImage = cardBgType === 'gradient' && cardGradient ? cardGradient : undefined;
+
                     return (
                         <div
                             onClick={() => onSelectElement?.('fondos', 'fondo')}
@@ -680,6 +713,12 @@ export default function MobileSimulator({
                                     borderStyle: cardBorderStyle,
                                     borderColor: cardBorderColor,
                                     boxShadow: `0 ${cardShadowBlur / 2}px ${cardShadowBlur}px ${cardShadowColor}`,
+                                    backgroundColor: cardImg ? undefined : cardEffectiveBgColor,
+                                    backgroundImage: cardImg ? undefined : cardEffectiveBgImage,
+                                    backdropFilter: isGlass ? 'blur(12px)' : undefined,
+                                    WebkitBackdropFilter: isGlass ? 'blur(12px)' : undefined,
+                                    backgroundClip: 'padding-box',
+                                    isolation: 'isolate',
                                 }}
                                 title="Clic para editar recuadro de carga en panel derecho"
                             >
@@ -692,38 +731,26 @@ export default function MobileSimulator({
                                         muted
                                         playsInline
                                         className={`absolute inset-0 w-full h-full object-cover z-0 pointer-events-none ${cardVideoRotate ? 'scale-[2.2] rotate-90' : ''}`}
+                                        style={{ borderRadius: 'inherit' }}
                                     />
                                 ) : cardImg ? (
                                     <div
                                         className="absolute inset-0 w-full h-full bg-cover bg-center z-0 pointer-events-none"
-                                        style={{ backgroundImage: `url(${cardImg})` }}
+                                        style={{ backgroundImage: `url(${cardImg})`, borderRadius: 'inherit' }}
                                     />
                                 ) : null}
 
-                                {/* Capa de color / gradiente y desenfoque glass */}
-                                <div
-                                    className={`absolute inset-0 w-full h-full z-0 pointer-events-none ${
-                                        isGlass ? 'backdrop-blur-md' : ''
-                                    }`}
-                                    style={{
-                                        backgroundColor: cardBgType === 'gradient' && cardGradient
-                                            ? undefined
-                                            : (() => {
-                                                const effectiveOpacity = cardImg && cardOpacity > 0.8 ? 0.35 : cardOpacity;
-                                                if (cardBgColor.startsWith('#')) {
-                                                    const r = parseInt(cardBgColor.slice(1, 3) || '00', 16);
-                                                    const g = parseInt(cardBgColor.slice(3, 5) || '00', 16);
-                                                    const b = parseInt(cardBgColor.slice(5, 7) || '00', 16);
-                                                    return `rgba(${r}, ${g}, ${b}, ${isGlass ? 0.4 * effectiveOpacity : effectiveOpacity})`;
-                                                }
-                                                if (cardBgColor.startsWith('rgb(')) {
-                                                    return cardBgColor.replace('rgb(', 'rgba(').replace(')', `, ${isGlass ? 0.4 * effectiveOpacity : effectiveOpacity})`);
-                                                }
-                                                return isGlass ? `rgba(0, 0, 0, ${0.4 * effectiveOpacity})` : cardBgColor;
-                                            })(),
-                                        backgroundImage: cardBgType === 'gradient' && cardGradient ? cardGradient : undefined,
-                                    }}
-                                />
+                                {/* Capa de tinte / gradiente cuando hay imagen o video */}
+                                {cardImg ? (
+                                    <div
+                                        className="absolute inset-0 w-full h-full z-0 pointer-events-none"
+                                        style={{
+                                            borderRadius: 'inherit',
+                                            backgroundColor: cardEffectiveBgColor,
+                                            backgroundImage: cardEffectiveBgImage,
+                                        }}
+                                    />
+                                ) : null}
 
                                 {/* CONTENIDO DEL RECUADRO DE CARGA */}
                                 <div className="relative z-10 flex flex-col items-center justify-center w-full">
@@ -906,17 +933,21 @@ export default function MobileSimulator({
 
                                 {/* Contenedor principal — igual que EventLogin */}
                                 <div
-                                    className="backdrop-blur-md rounded-3xl p-6 shadow-2xl border border-white/10 flex flex-col items-center justify-center w-full max-w-[320px] relative overflow-hidden"
+                                    onClick={() => onSelectElement?.('fondos', 'mensaje')}
+                                    className="p-6 flex flex-col items-center justify-center w-full max-w-[320px] relative overflow-hidden cursor-pointer"
                                     style={containerStyles}
+                                    title="Clic para editar contenedor de mensaje en panel derecho"
                                 >
                                     {/* Video de fondo para el contenedor de Mensaje */}
                                     {(() => {
                                         const useCardMedia = (settings.welcome_card_use_media ?? settings.container_use_media ?? true);
-                                        const cardMediaUrl = useCardMedia ? (settings.container_image_url || settings.welcome_card_image_url) : '';
-                                        const isCardVideo = (settings.container_bg_type === 'video' ||
+                                        const cardMediaUrl = useCardMedia ? (settings.welcome_card_image_url || settings.container_image_url) : '';
+                                        const isCardVideo = (settings.welcome_card_bg_type === 'video' ||
+                                            settings.container_bg_type === 'video' ||
                                             String(cardMediaUrl || '').startsWith('data:video') ||
                                             String(cardMediaUrl || '').match(/\.(mp4|webm|ogg)$/i)) && cardMediaUrl;
-                                        
+                                        const cardVideoRotate = settings.welcome_card_video_rotate || settings.container_video_rotate;
+
                                         return (
                                             <>
                                                 {isCardVideo ? (
@@ -926,7 +957,7 @@ export default function MobileSimulator({
                                                         loop
                                                         muted
                                                         playsInline
-                                                        className={`absolute inset-0 w-full h-full object-cover z-0 pointer-events-none ${settings.container_video_rotate ? 'scale-[2.2] rotate-90' : ''}`}
+                                                        className={`absolute inset-0 w-full h-full object-cover z-0 pointer-events-none ${cardVideoRotate ? 'scale-[2.2] rotate-90' : ''}`}
                                                     />
                                                 ) : cardMediaUrl ? (
                                                     <div
@@ -938,16 +969,26 @@ export default function MobileSimulator({
                                                 {/* Capa de tinte / color y desenfoque glass sobre la imagen o video */}
                                                 {cardMediaUrl && (
                                                     <div
-                                                        className={`absolute inset-0 w-full h-full z-[1] pointer-events-none ${
-                                                            (settings.container_glass_enabled ?? true) ? 'backdrop-blur-md' : ''
-                                                        }`}
+                                                        className="absolute inset-0 w-full h-full z-[1] pointer-events-none"
                                                         style={{
                                                             backgroundColor: (() => {
-                                                                const bgColor = settings.container_bg_color || "#0f172a";
-                                                                const bgOpacity = settings.container_bg_opacity ?? 75;
-                                                                const opacityHex = Math.round((parseInt(bgOpacity) || 0) * 2.55).toString(16).padStart(2, "0");
-                                                                return `${bgColor}${opacityHex}`;
-                                                            })()
+                                                                const bgColor = settings.welcome_card_bg_color || settings.container_bg_color || "#0f172a";
+                                                                const bgOpacity = settings.welcome_card_bg_opacity ?? settings.container_bg_opacity ?? 75;
+                                                                const isGlass = settings.welcome_card_glass_enabled ?? settings.container_glass_enabled ?? true;
+                                                                const op = (parseInt(String(bgOpacity)) || 0) / 100;
+                                                                if (bgColor.startsWith('#')) {
+                                                                    const r = parseInt(bgColor.slice(1, 3) || '00', 16);
+                                                                    const g = parseInt(bgColor.slice(3, 5) || '00', 16);
+                                                                    const b = parseInt(bgColor.slice(5, 7) || '00', 16);
+                                                                    return `rgba(${r}, ${g}, ${b}, ${isGlass ? 0.4 * op : op})`;
+                                                                }
+                                                                if (bgColor.startsWith('rgb(')) {
+                                                                    return bgColor.replace('rgb(', 'rgba(').replace(')', `, ${isGlass ? 0.4 * op : op})`);
+                                                                }
+                                                                return bgColor;
+                                                            })(),
+                                                            backdropFilter: (settings.welcome_card_glass_enabled ?? settings.container_glass_enabled ?? true) ? 'blur(12px)' : undefined,
+                                                            WebkitBackdropFilter: (settings.welcome_card_glass_enabled ?? settings.container_glass_enabled ?? true) ? 'blur(12px)' : undefined,
                                                         }}
                                                     />
                                                 )}
@@ -1048,17 +1089,21 @@ export default function MobileSimulator({
 
                                 {/* Contenedor principal */}
                                 <div
-                                    className="backdrop-blur-md rounded-3xl p-6 shadow-2xl border border-white/10 flex flex-col items-center justify-center w-full max-w-[320px] relative overflow-hidden"
+                                    onClick={() => onSelectElement?.('fondos', 'mensaje')}
+                                    className="p-6 flex flex-col items-center justify-center w-full max-w-[320px] relative overflow-hidden cursor-pointer"
                                     style={containerStyles}
+                                    title="Clic para editar contenedor de mensaje en panel derecho"
                                 >
                                     {/* Video / Imagen de fondo para el contenedor */}
                                     {(() => {
                                         const useCardMedia = (settings.welcome_card_use_media ?? settings.container_use_media ?? true);
-                                        const cardMediaUrl = useCardMedia ? (settings.container_image_url || settings.welcome_card_image_url) : '';
-                                        const isCardVideo = (settings.container_bg_type === 'video' ||
+                                        const cardMediaUrl = useCardMedia ? (settings.welcome_card_image_url || settings.container_image_url) : '';
+                                        const isCardVideo = (settings.welcome_card_bg_type === 'video' ||
+                                            settings.container_bg_type === 'video' ||
                                             String(cardMediaUrl || '').startsWith('data:video') ||
                                             String(cardMediaUrl || '').match(/\.(mp4|webm|ogg)$/i)) && cardMediaUrl;
-                                        
+                                        const cardVideoRotate = settings.welcome_card_video_rotate || settings.container_video_rotate;
+
                                         return (
                                             <>
                                                 {isCardVideo ? (
@@ -1068,7 +1113,7 @@ export default function MobileSimulator({
                                                         loop
                                                         muted
                                                         playsInline
-                                                        className={`absolute inset-0 w-full h-full object-cover z-0 pointer-events-none ${settings.container_video_rotate ? 'scale-[2.2] rotate-90' : ''}`}
+                                                        className={`absolute inset-0 w-full h-full object-cover z-0 pointer-events-none ${cardVideoRotate ? 'scale-[2.2] rotate-90' : ''}`}
                                                     />
                                                 ) : cardMediaUrl ? (
                                                     <div
@@ -1080,16 +1125,26 @@ export default function MobileSimulator({
                                                 {/* Capa de tinte / color y desenfoque glass */}
                                                 {cardMediaUrl && (
                                                     <div
-                                                        className={`absolute inset-0 w-full h-full z-[1] pointer-events-none ${
-                                                            (settings.container_glass_enabled ?? true) ? 'backdrop-blur-md' : ''
-                                                        }`}
+                                                        className="absolute inset-0 w-full h-full z-[1] pointer-events-none"
                                                         style={{
                                                             backgroundColor: (() => {
-                                                                const bgColor = settings.container_bg_color || "#0f172a";
-                                                                const bgOpacity = settings.container_bg_opacity ?? 75;
-                                                                const opacityHex = Math.round((parseInt(bgOpacity) || 0) * 2.55).toString(16).padStart(2, "0");
-                                                                return `${bgColor}${opacityHex}`;
-                                                            })()
+                                                                const bgColor = settings.welcome_card_bg_color || settings.container_bg_color || "#0f172a";
+                                                                const bgOpacity = settings.welcome_card_bg_opacity ?? settings.container_bg_opacity ?? 75;
+                                                                const isGlass = settings.welcome_card_glass_enabled ?? settings.container_glass_enabled ?? true;
+                                                                const op = (parseInt(String(bgOpacity)) || 0) / 100;
+                                                                if (bgColor.startsWith('#')) {
+                                                                    const r = parseInt(bgColor.slice(1, 3) || '00', 16);
+                                                                    const g = parseInt(bgColor.slice(3, 5) || '00', 16);
+                                                                    const b = parseInt(bgColor.slice(5, 7) || '00', 16);
+                                                                    return `rgba(${r}, ${g}, ${b}, ${isGlass ? 0.4 * op : op})`;
+                                                                }
+                                                                if (bgColor.startsWith('rgb(')) {
+                                                                    return bgColor.replace('rgb(', 'rgba(').replace(')', `, ${isGlass ? 0.4 * op : op})`);
+                                                                }
+                                                                return bgColor;
+                                                            })(),
+                                                            backdropFilter: (settings.welcome_card_glass_enabled ?? settings.container_glass_enabled ?? true) ? 'blur(12px)' : undefined,
+                                                            WebkitBackdropFilter: (settings.welcome_card_glass_enabled ?? settings.container_glass_enabled ?? true) ? 'blur(12px)' : undefined,
                                                         }}
                                                     />
                                                 )}
@@ -1186,17 +1241,21 @@ export default function MobileSimulator({
 
                                 {/* Contenedor principal */}
                                 <div
-                                    className="backdrop-blur-md rounded-3xl p-5 shadow-2xl border border-white/10 flex flex-col items-center justify-center w-full max-w-[320px] relative overflow-hidden"
+                                    onClick={() => onSelectElement?.('fondos', 'mensaje')}
+                                    className="p-5 flex flex-col items-center justify-center w-full max-w-[320px] relative overflow-hidden cursor-pointer"
                                     style={containerStyles}
+                                    title="Clic para editar contenedor de mensaje en panel derecho"
                                 >
                                     {/* Video / Imagen de fondo */}
                                     {(() => {
                                         const useCardMedia = (settings.welcome_card_use_media ?? settings.container_use_media ?? true);
-                                        const cardMediaUrl = useCardMedia ? (settings.container_image_url || settings.welcome_card_image_url) : '';
-                                        const isCardVideo = (settings.container_bg_type === 'video' ||
+                                        const cardMediaUrl = useCardMedia ? (settings.welcome_card_image_url || settings.container_image_url) : '';
+                                        const isCardVideo = (settings.welcome_card_bg_type === 'video' ||
+                                            settings.container_bg_type === 'video' ||
                                             String(cardMediaUrl || '').startsWith('data:video') ||
                                             String(cardMediaUrl || '').match(/\.(mp4|webm|ogg)$/i)) && cardMediaUrl;
-                                        
+                                        const cardVideoRotate = settings.welcome_card_video_rotate || settings.container_video_rotate;
+
                                         return (
                                             <>
                                                 {isCardVideo ? (
@@ -1206,7 +1265,7 @@ export default function MobileSimulator({
                                                         loop
                                                         muted
                                                         playsInline
-                                                        className={`absolute inset-0 w-full h-full object-cover z-0 pointer-events-none ${settings.container_video_rotate ? 'scale-[2.2] rotate-90' : ''}`}
+                                                        className={`absolute inset-0 w-full h-full object-cover z-0 pointer-events-none ${cardVideoRotate ? 'scale-[2.2] rotate-90' : ''}`}
                                                     />
                                                 ) : cardMediaUrl ? (
                                                     <div
@@ -1218,16 +1277,26 @@ export default function MobileSimulator({
                                                 {/* Capa de tinte / color y desenfoque glass */}
                                                 {cardMediaUrl && (
                                                     <div
-                                                        className={`absolute inset-0 w-full h-full z-[1] pointer-events-none ${
-                                                            (settings.container_glass_enabled ?? true) ? 'backdrop-blur-md' : ''
-                                                        }`}
+                                                        className="absolute inset-0 w-full h-full z-[1] pointer-events-none"
                                                         style={{
                                                             backgroundColor: (() => {
-                                                                const bgColor = settings.container_bg_color || "#0f172a";
-                                                                const bgOpacity = settings.container_bg_opacity ?? 75;
-                                                                const opacityHex = Math.round((parseInt(bgOpacity) || 0) * 2.55).toString(16).padStart(2, "0");
-                                                                return `${bgColor}${opacityHex}`;
-                                                            })()
+                                                                const bgColor = settings.welcome_card_bg_color || settings.container_bg_color || "#0f172a";
+                                                                const bgOpacity = settings.welcome_card_bg_opacity ?? settings.container_bg_opacity ?? 75;
+                                                                const isGlass = settings.welcome_card_glass_enabled ?? settings.container_glass_enabled ?? true;
+                                                                const op = (parseInt(String(bgOpacity)) || 0) / 100;
+                                                                if (bgColor.startsWith('#')) {
+                                                                    const r = parseInt(bgColor.slice(1, 3) || '00', 16);
+                                                                    const g = parseInt(bgColor.slice(3, 5) || '00', 16);
+                                                                    const b = parseInt(bgColor.slice(5, 7) || '00', 16);
+                                                                    return `rgba(${r}, ${g}, ${b}, ${isGlass ? 0.4 * op : op})`;
+                                                                }
+                                                                if (bgColor.startsWith('rgb(')) {
+                                                                    return bgColor.replace('rgb(', 'rgba(').replace(')', `, ${isGlass ? 0.4 * op : op})`);
+                                                                }
+                                                                return bgColor;
+                                                            })(),
+                                                            backdropFilter: (settings.welcome_card_glass_enabled ?? settings.container_glass_enabled ?? true) ? 'blur(12px)' : undefined,
+                                                            WebkitBackdropFilter: (settings.welcome_card_glass_enabled ?? settings.container_glass_enabled ?? true) ? 'blur(12px)' : undefined,
                                                         }}
                                                     />
                                                 )}
@@ -1356,24 +1425,102 @@ export default function MobileSimulator({
                             </div>
 
                             {/* ZONA SUPERIOR: ESCÁNER CÁMARA (3/5 del alto) */}
-                            <div className="relative z-10 flex-1 flex flex-col items-center justify-center p-4">
-                                {/* Marco / Visor de la Cámara con esquinas animadas */}
-                                <div className="relative w-48 h-48 rounded-2xl border-2 border-white/30 flex flex-col items-center justify-center shadow-[0_0_30px_rgba(0,0,0,0.7)] bg-black/30 backdrop-blur-xs overflow-hidden">
-                                    {/* Esquinas destacadas del visor QR */}
-                                    <div className="absolute top-2 left-2 w-5 h-5 border-t-2 border-l-2 border-[var(--primary-accent)]" />
-                                    <div className="absolute top-2 right-2 w-5 h-5 border-t-2 border-r-2 border-[var(--primary-accent)]" />
-                                    <div className="absolute bottom-2 left-2 w-5 h-5 border-b-2 border-l-2 border-[var(--primary-accent)]" />
-                                    <div className="absolute bottom-2 right-2 w-5 h-5 border-b-2 border-r-2 border-[var(--primary-accent)]" />
+                            {(() => {
+                                const qrCornersColor = settings.qr_frame_border_color
+                                    || settings.precarga_card_border_color
+                                    || settings.welcome_card_border_color
+                                    || settings.container_border_color
+                                    || 'var(--primary-accent)';
+                                const qrCornersWidth = settings.qr_frame_border_width
+                                    ?? settings.precarga_card_border_width
+                                    ?? 2;
+                                const qrCornersStyle = settings.qr_frame_border_style
+                                    || settings.precarga_card_border_style
+                                    || 'solid';
+                                const qrCornersRadius = settings.qr_frame_corner_radius ?? 6;
+                                const qrCornerSize = settings.qr_frame_corner_size ?? 20;
 
-                                    {/* Línea de escaneo animada */}
-                                    <div className="w-full h-0.5 bg-gradient-to-r from-transparent via-[var(--primary-accent)] to-transparent shadow-[0_0_8px_var(--primary-accent)] animate-pulse" />
+                                const cornerBaseStyle: React.CSSProperties = {
+                                    borderColor: qrCornersColor,
+                                    borderStyle: qrCornersStyle,
+                                    width: `${qrCornerSize}px`,
+                                    height: `${qrCornerSize}px`,
+                                    filter: qrCornersColor.startsWith('#') && qrCornersColor.length === 7
+                                        ? `drop-shadow(0 0 3px ${qrCornersColor}80)`
+                                        : `drop-shadow(0 0 3px ${qrCornersColor})`,
+                                };
 
-                                    <div className="flex flex-col items-center gap-1.5 opacity-90 mt-2">
-                                        <Camera className="w-8 h-8 text-white drop-shadow-md" />
-                                        <span className="text-[10px] text-white font-medium tracking-wide drop-shadow-md">Apunta al código QR</span>
+                                return (
+                                    <div className="relative z-10 flex-1 flex flex-col items-center justify-center p-4">
+                                        {/* Marco / Visor de la Cámara con esquinas animadas vinculadas a Contenedores */}
+                                        <div
+                                            onClick={() => onSelectElement?.('fondos', 'visor')}
+                                            className="relative w-48 h-48 rounded-2xl border-2 border-white/30 flex flex-col items-center justify-center shadow-[0_0_30px_rgba(0,0,0,0.7)] bg-black/30 backdrop-blur-xs overflow-hidden cursor-pointer transition-all hover:scale-[1.01] hover:border-white/50"
+                                            title="Clic para editar esquinas y estilo del visor QR en Contenedores"
+                                        >
+                                            {/* Esquinas destacadas del visor QR con color y estilo de Contenedor */}
+                                            <div
+                                                className="absolute top-2 left-2"
+                                                style={{
+                                                    ...cornerBaseStyle,
+                                                    borderTopWidth: `${qrCornersWidth}px`,
+                                                    borderLeftWidth: `${qrCornersWidth}px`,
+                                                    borderRightWidth: 0,
+                                                    borderBottomWidth: 0,
+                                                    borderTopLeftRadius: `${qrCornersRadius}px`,
+                                                }}
+                                            />
+                                            <div
+                                                className="absolute top-2 right-2"
+                                                style={{
+                                                    ...cornerBaseStyle,
+                                                    borderTopWidth: `${qrCornersWidth}px`,
+                                                    borderRightWidth: `${qrCornersWidth}px`,
+                                                    borderLeftWidth: 0,
+                                                    borderBottomWidth: 0,
+                                                    borderTopRightRadius: `${qrCornersRadius}px`,
+                                                }}
+                                            />
+                                            <div
+                                                className="absolute bottom-2 left-2"
+                                                style={{
+                                                    ...cornerBaseStyle,
+                                                    borderBottomWidth: `${qrCornersWidth}px`,
+                                                    borderLeftWidth: `${qrCornersWidth}px`,
+                                                    borderTopWidth: 0,
+                                                    borderRightWidth: 0,
+                                                    borderBottomLeftRadius: `${qrCornersRadius}px`,
+                                                }}
+                                            />
+                                            <div
+                                                className="absolute bottom-2 right-2"
+                                                style={{
+                                                    ...cornerBaseStyle,
+                                                    borderBottomWidth: `${qrCornersWidth}px`,
+                                                    borderRightWidth: `${qrCornersWidth}px`,
+                                                    borderTopWidth: 0,
+                                                    borderLeftWidth: 0,
+                                                    borderBottomRightRadius: `${qrCornersRadius}px`,
+                                                }}
+                                            />
+
+                                            {/* Línea de escaneo animada con el color del Contenedor */}
+                                            <div
+                                                className="w-full h-0.5 animate-pulse"
+                                                style={{
+                                                    background: `linear-gradient(to right, transparent, ${qrCornersColor}, transparent)`,
+                                                    boxShadow: `0 0 8px ${qrCornersColor}`,
+                                                }}
+                                            />
+
+                                            <div className="flex flex-col items-center gap-1.5 opacity-90 mt-2">
+                                                <Camera className="w-8 h-8 text-white drop-shadow-md" />
+                                                <span className="text-[10px] text-white font-medium tracking-wide drop-shadow-md">Apunta al código QR</span>
+                                            </div>
+                                        </div>
                                     </div>
-                                </div>
-                            </div>
+                                );
+                            })()}
 
                             {/* ZONA INFERIOR: CONTENEDOR UNIFICADO CON LÍNEA SUPERIOR EN MEDIALUNA CÓNCAVA (MEDIALUNA + RECUADRO COMO UN SOLO OBJETO) */}
                             {(() => {
@@ -1542,7 +1689,6 @@ export default function MobileSimulator({
                                                         WebkitTextStroke: settings.qr_input_stroke_active && settings.qr_input_stroke_color ? `${settings.qr_input_stroke_width || 1}px ${settings.qr_input_stroke_color}` : undefined,
                                                         textShadow: settings.qr_input_shadow_active && settings.qr_input_shadow_color ? `0 0 ${settings.qr_input_shadow_blur || 4}px ${settings.qr_input_shadow_color}` : undefined,
                                                     }}
-                                                    title="Clic para editar cuadro de código en panel derecho"
                                                 />
 
                                                 {/* Botón Entrar */}
@@ -1690,11 +1836,11 @@ export default function MobileSimulator({
                                 </div>
                             </div>
                         </div>
-                        
+
                         {/* Top Controls: Two separated pills */}
                         <div className="w-full flex justify-between pt-2 px-2 z-30">
                             {/* Left Pill (Atrás, Huella) */}
-                            <div 
+                            <div
                                 className="flex flex-row backdrop-blur-md border shadow-2xl overflow-hidden border-white/10 px-2 items-center justify-center h-[28px]"
                                 style={{
                                     ...getContainerStyles(),
@@ -1706,9 +1852,9 @@ export default function MobileSimulator({
                                 <div className="bg-white/10 w-px h-4 mx-0.5 my-auto" />
                                 <div className="p-1 aspect-square flex items-center justify-center text-white"><Fingerprint size={8} /></div>
                             </div>
-                            
+
                             {/* Right Pill (Flash, Reverse, Timer, Zoom) */}
-                            <div 
+                            <div
                                 className="flex flex-row backdrop-blur-md border shadow-2xl overflow-hidden border-white/10 px-2 items-center justify-center h-[28px]"
                                 style={{
                                     ...getContainerStyles(),
@@ -1816,7 +1962,7 @@ export default function MobileSimulator({
                                     {/* Active/Selected Mode: Show */}
                                     <div className="flex-1 flex justify-center items-center h-full relative z-10">
                                         <div className="relative flex flex-col items-center justify-center w-full h-full bg-transparent">
-                                            <div 
+                                            <div
                                                 className="relative flex justify-center items-center rounded-full shadow-xl"
                                                 style={{
                                                     width: '30px',
@@ -1836,8 +1982,8 @@ export default function MobileSimulator({
                                                     <Presentation size={14} className="text-white" />
                                                 </div>
                                             </div>
-                                            <span 
-                                                className="absolute font-bold uppercase tracking-widest whitespace-nowrap text-white" 
+                                            <span
+                                                className="absolute font-bold uppercase tracking-widest whitespace-nowrap text-white"
                                                 style={{
                                                     fontSize: '6.5px',
                                                     bottom: '3px',
@@ -1863,7 +2009,7 @@ export default function MobileSimulator({
                             </div>
 
                             {/* 3. Huge Shutter Button on the bottom right (64x64) positioned at 85.5% */}
-                            <div 
+                            <div
                                 className="absolute z-50 flex items-center justify-center shadow-2xl"
                                 style={{
                                     width: '48px',
@@ -1883,7 +2029,7 @@ export default function MobileSimulator({
                                         height: "84.1%",
                                     }}
                                 />
-                                
+
                                 <svg viewBox="0 0 512 512" className="w-[92%] h-[92%] absolute inset-0 m-auto pointer-events-none overflow-visible">
                                     <defs>
                                         <mask id="shutter-mask-simulator">
@@ -1941,10 +2087,10 @@ export default function MobileSimulator({
                                         <defs>
                                             <linearGradient id="previewGalleryDockGradient" x1="0%" y1="0%" x2="0%" y2="100%">
                                                 {galleryGradientColors.map((color, index) => (
-                                                    <stop 
-                                                        key={index} 
-                                                        offset={`${(index / (galleryGradientColors.length - 1)) * 100}%`} 
-                                                        stopColor={color} 
+                                                    <stop
+                                                        key={index}
+                                                        offset={`${(index / (galleryGradientColors.length - 1)) * 100}%`}
+                                                        stopColor={color}
                                                     />
                                                 ))}
                                             </linearGradient>

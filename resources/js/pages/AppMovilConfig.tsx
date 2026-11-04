@@ -212,7 +212,7 @@ export default function AppMovilConfig() {
   const [precargaSubTab, setPrecargaSubTab] = useState<'fuentes' | 'fondos' | 'logos'>('fuentes');
   const [previewView, setPreviewView] = useState<string>('precarga');
   const [precargaTextTarget, setPrecargaTextTarget] = useState<'title' | 'subtitle' | 'button' | 'code' | 'powered_by'>('title');
-  const [precargaContainerTarget, setPrecargaContainerTarget] = useState<'fondo' | 'mensaje' | 'input'>('fondo');
+  const [precargaContainerTarget, setPrecargaContainerTarget] = useState<'fondo' | 'mensaje' | 'visor' | 'input'>('fondo');
   const [buttonState, setButtonState] = useState<'normal' | 'hover'>('normal');
   const [precargaLogoState, setPrecargaLogoState] = useState<'precarga' | 'qr'>('precarga');
   const [containerTarget, setContainerTarget] = useState<'fondo' | 'mensaje' | 'botones'>('fondo');
@@ -1000,9 +1000,10 @@ export default function AppMovilConfig() {
               const isQrView = previewView === 'qr';
               const effectiveLeftTarget = isQrView
                 ? (precargaContainerTarget === 'fondo' ? 'mensaje' : precargaContainerTarget)
-                : (precargaContainerTarget === 'input' ? 'fondo' : precargaContainerTarget);
+                : (precargaContainerTarget === 'input' || precargaContainerTarget === 'visor' ? 'fondo' : precargaContainerTarget);
 
               const isFondoTarget = effectiveLeftTarget === 'fondo';
+              const isVisorTarget = effectiveLeftTarget === 'visor';
               const isInputTarget = effectiveLeftTarget === 'input';
               const prefix = isFondoTarget ? 'precarga_screen' : 'precarga_card';
               const bgTypeKey = isFondoTarget ? 'precarga_bg_type' : 'precarga_card_bg_type';
@@ -1044,7 +1045,7 @@ export default function AppMovilConfig() {
                             </h3>
                             <span className="text-[10px] font-semibold opacity-75 mt-0.5" style={{ color: 'var(--text-muted)' }}>
                               {isQrView
-                                ? (isInputTarget ? 'Estilo del cuadro de texto' : 'Fondo y contenedor de contenido')
+                                ? (isVisorTarget ? 'Marco y esquinas del visor QR' : isInputTarget ? 'Estilo del cuadro de texto' : 'Fondo y contenedor de contenido')
                                 : (isFondoTarget ? 'Fondo general de pantalla' : 'Recuadro central de carga')}
                             </span>
                           </div>
@@ -1056,6 +1057,7 @@ export default function AppMovilConfig() {
                             {(isQrView
                               ? [
                                   { id: 'mensaje', label: 'Contenido' },
+                                  { id: 'visor', label: 'Visor QR' },
                                   { id: 'input', label: 'Texto' },
                                 ]
                               : [
@@ -1084,7 +1086,251 @@ export default function AppMovilConfig() {
                       </div>
 
                       <div className="space-y-3 pt-2">
-                        {isInputTarget ? (
+                        {isVisorTarget ? (
+                          /* CONTROLES ESPECÍFICOS PARA VISOR / ESQUINAS DE CÓDIGO QR */
+                          <div className="space-y-2.5 pt-1">
+                            {/* FILA 1: COLOR Y ESTILO DE LAS ESQUINAS + CURVATURA */}
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 items-end">
+                              <div>
+                                <StylePickerPopover
+                                  label="Color y Estilo de Esquinas"
+                                  elementType="box"
+                                  eventColors={eventColors}
+                                  eventColorImage={eventColorImage}
+                                  styleConfig={{
+                                    borderColor: settings.qr_frame_border_color || settings.precarga_card_border_color || '#E07A5F',
+                                    borderWidth: settings.qr_frame_border_width ?? 2,
+                                    borderStyle: settings.qr_frame_border_style || settings.precarga_card_border_style || 'solid',
+                                    borderRadius: settings.qr_frame_corner_radius ?? 6,
+                                  }}
+                                  onChange={(updated: any) => {
+                                    const selectedColor = updated.borderColor || updated.backgroundColor || updated.fillColor;
+                                    if (selectedColor) updateSetting('qr_frame_border_color', selectedColor);
+                                    if (updated.borderWidth !== undefined) updateSetting('qr_frame_border_width', updated.borderWidth);
+                                    if (updated.borderStyle !== undefined) updateSetting('qr_frame_border_style', updated.borderStyle);
+                                    if (updated.borderRadius !== undefined) updateSetting('qr_frame_corner_radius', updated.borderRadius);
+                                  }}
+                                />
+                              </div>
+
+                              {/* Curvatura Esquinas */}
+                              <div>
+                                <label className="block text-xs font-bold mb-1" style={{ color: 'var(--text-muted)' }}>
+                                  Curvatura Esquinas
+                                </label>
+                                <div
+                                  className="flex items-center h-9 rounded-xl border overflow-hidden transition-all focus-within:ring-1 focus-within:ring-[var(--primary-accent)] w-full shadow-2xs"
+                                  style={{
+                                    backgroundColor: 'var(--bg-app)',
+                                    borderColor: 'var(--border-color)',
+                                  }}
+                                >
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      const curr = parseInt(settings.qr_frame_corner_radius ?? 6);
+                                      updateSetting('qr_frame_corner_radius', Math.max(0, curr - 2));
+                                    }}
+                                    className="w-8 h-full flex items-center justify-center border-r hover:bg-black/5 dark:hover:bg-white/5 active:scale-95 transition-colors cursor-pointer shrink-0"
+                                    style={{
+                                      backgroundColor: 'var(--bg-card)',
+                                      borderColor: 'var(--border-color)',
+                                      color: 'var(--primary-accent)',
+                                    }}
+                                    title="Disminuir curvatura"
+                                  >
+                                    <Minus size={12} />
+                                  </button>
+                                  <div className="flex-1 flex items-center justify-center px-1">
+                                    <input
+                                      type="number"
+                                      min={0}
+                                      max={30}
+                                      value={settings.qr_frame_corner_radius ?? 6}
+                                      onChange={(e: React.ChangeEvent<HTMLInputElement>) => {
+                                        updateSetting('qr_frame_corner_radius', parseInt(e.target.value) || 0);
+                                      }}
+                                      className="w-full h-full text-center bg-transparent outline-none font-bold text-xs [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+                                      style={{ color: 'var(--text-main)' }}
+                                    />
+                                    <span className="text-xs font-extrabold opacity-60 ml-0.5 select-none" style={{ color: 'var(--text-muted)' }}>
+                                      px
+                                    </span>
+                                  </div>
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      const curr = parseInt(settings.qr_frame_corner_radius ?? 6);
+                                      updateSetting('qr_frame_corner_radius', Math.min(30, curr + 2));
+                                    }}
+                                    className="w-8 h-full flex items-center justify-center border-l hover:bg-black/5 dark:hover:bg-white/5 active:scale-95 transition-colors cursor-pointer shrink-0"
+                                    style={{
+                                      backgroundColor: 'var(--bg-card)',
+                                      borderColor: 'var(--border-color)',
+                                      color: 'var(--primary-accent)',
+                                    }}
+                                    title="Aumentar curvatura"
+                                  >
+                                    <Plus size={12} />
+                                  </button>
+                                </div>
+                              </div>
+                            </div>
+
+                            {/* FILA 2: LONGITUD DE LÍNEA + GROSOR */}
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 items-end">
+                              {/* Tamaño de Esquinas */}
+                              <div>
+                                <label className="block text-xs font-bold mb-1" style={{ color: 'var(--text-muted)' }}>
+                                  Longitud de Líneas
+                                </label>
+                                <div
+                                  className="flex items-center h-9 rounded-xl border overflow-hidden transition-all focus-within:ring-1 focus-within:ring-[var(--primary-accent)] w-full shadow-2xs"
+                                  style={{
+                                    backgroundColor: 'var(--bg-app)',
+                                    borderColor: 'var(--border-color)',
+                                  }}
+                                >
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      const curr = parseInt(settings.qr_frame_corner_size ?? 20);
+                                      updateSetting('qr_frame_corner_size', Math.max(10, curr - 2));
+                                    }}
+                                    className="w-8 h-full flex items-center justify-center border-r hover:bg-black/5 dark:hover:bg-white/5 active:scale-95 transition-colors cursor-pointer shrink-0"
+                                    style={{
+                                      backgroundColor: 'var(--bg-card)',
+                                      borderColor: 'var(--border-color)',
+                                      color: 'var(--primary-accent)',
+                                    }}
+                                    title="Reducir longitud"
+                                  >
+                                    <Minus size={12} />
+                                  </button>
+                                  <div className="flex-1 flex items-center justify-center px-1">
+                                    <input
+                                      type="number"
+                                      min={10}
+                                      max={50}
+                                      value={settings.qr_frame_corner_size ?? 20}
+                                      onChange={(e: React.ChangeEvent<HTMLInputElement>) => {
+                                        updateSetting('qr_frame_corner_size', parseInt(e.target.value) || 20);
+                                      }}
+                                      className="w-full h-full text-center bg-transparent outline-none font-bold text-xs [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+                                      style={{ color: 'var(--text-main)' }}
+                                    />
+                                    <span className="text-xs font-extrabold opacity-60 ml-0.5 select-none" style={{ color: 'var(--text-muted)' }}>
+                                      px
+                                    </span>
+                                  </div>
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      const curr = parseInt(settings.qr_frame_corner_size ?? 20);
+                                      updateSetting('qr_frame_corner_size', Math.min(50, curr + 2));
+                                    }}
+                                    className="w-8 h-full flex items-center justify-center border-l hover:bg-black/5 dark:hover:bg-white/5 active:scale-95 transition-colors cursor-pointer shrink-0"
+                                    style={{
+                                      backgroundColor: 'var(--bg-card)',
+                                      borderColor: 'var(--border-color)',
+                                      color: 'var(--primary-accent)',
+                                    }}
+                                    title="Aumentar longitud"
+                                  >
+                                    <Plus size={12} />
+                                  </button>
+                                </div>
+                              </div>
+
+                              {/* Grosor de Líneas */}
+                              <div>
+                                <label className="block text-xs font-bold mb-1" style={{ color: 'var(--text-muted)' }}>
+                                  Grosor de Línea
+                                </label>
+                                <div
+                                  className="flex items-center h-9 rounded-xl border overflow-hidden transition-all focus-within:ring-1 focus-within:ring-[var(--primary-accent)] w-full shadow-2xs"
+                                  style={{
+                                    backgroundColor: 'var(--bg-app)',
+                                    borderColor: 'var(--border-color)',
+                                  }}
+                                >
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      const curr = parseInt(settings.qr_frame_border_width ?? 2);
+                                      updateSetting('qr_frame_border_width', Math.max(1, curr - 1));
+                                    }}
+                                    className="w-8 h-full flex items-center justify-center border-r hover:bg-black/5 dark:hover:bg-white/5 active:scale-95 transition-colors cursor-pointer shrink-0"
+                                    style={{
+                                      backgroundColor: 'var(--bg-card)',
+                                      borderColor: 'var(--border-color)',
+                                      color: 'var(--primary-accent)',
+                                    }}
+                                    title="Disminuir grosor"
+                                  >
+                                    <Minus size={12} />
+                                  </button>
+                                  <div className="flex-1 flex items-center justify-center px-1">
+                                    <input
+                                      type="number"
+                                      min={1}
+                                      max={10}
+                                      value={settings.qr_frame_border_width ?? 2}
+                                      onChange={(e: React.ChangeEvent<HTMLInputElement>) => {
+                                        updateSetting('qr_frame_border_width', parseInt(e.target.value) || 1);
+                                      }}
+                                      className="w-full h-full text-center bg-transparent outline-none font-bold text-xs [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+                                      style={{ color: 'var(--text-main)' }}
+                                    />
+                                    <span className="text-xs font-extrabold opacity-60 ml-0.5 select-none" style={{ color: 'var(--text-muted)' }}>
+                                      px
+                                    </span>
+                                  </div>
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      const curr = parseInt(settings.qr_frame_border_width ?? 2);
+                                      updateSetting('qr_frame_border_width', Math.min(10, curr + 1));
+                                    }}
+                                    className="w-8 h-full flex items-center justify-center border-l hover:bg-black/5 dark:hover:bg-white/5 active:scale-95 transition-colors cursor-pointer shrink-0"
+                                    style={{
+                                      backgroundColor: 'var(--bg-card)',
+                                      borderColor: 'var(--border-color)',
+                                      color: 'var(--primary-accent)',
+                                    }}
+                                    title="Aumentar grosor"
+                                  >
+                                    <Plus size={12} />
+                                  </button>
+                                </div>
+                              </div>
+                            </div>
+
+                            {/* ESTADO DE SINCRONIZACIÓN */}
+                            <div className="pt-1 flex items-center justify-between">
+                              <span className="text-[10px]" style={{ color: 'var(--text-muted)' }}>
+                                {settings.qr_frame_border_color ? 'Personalizado independientemente' : 'Heredando color del contenedor'}
+                              </span>
+                              {settings.qr_frame_border_color && (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    updateSetting('qr_frame_border_color', '');
+                                    updateSetting('qr_frame_border_width', undefined);
+                                    updateSetting('qr_frame_border_style', undefined);
+                                    updateSetting('qr_frame_corner_radius', undefined);
+                                    updateSetting('qr_frame_corner_size', undefined);
+                                  }}
+                                  className="text-[10px] font-bold underline hover:opacity-80 cursor-pointer"
+                                  style={{ color: 'var(--primary-accent)' }}
+                                  title="Volver a heredar automáticamente el color y estilo del contenedor"
+                                >
+                                  Restablecer a Contenedor
+                                </button>
+                              )}
+                            </div>
+                          </div>
+                        ) : isInputTarget ? (
                           /* CONTROLES ESPECÍFICOS PARA CUADRO DE CÓDIGO QR */
                           <div className="space-y-2.5 pt-1">
                             {/* FILA 1: FONDO Y BORDES + REDONDEZ */}
