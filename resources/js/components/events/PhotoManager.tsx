@@ -334,21 +334,26 @@ export default function PhotoManager({ eventId, activeSubTab, onSubTabChange }: 
     setIsSavingSettings(true);
     setSaveSuccess(false);
     try {
-      await api.put(`/events/${eventId}`, {
+      const res = await api.put(`/events/${eventId}`, {
         mobile_settings: settings,
       });
+      const updatedEvent = res.data.data || res.data;
+      if (updatedEvent) {
+        setEventData(updatedEvent);
+        if (updatedEvent.mobile_settings) {
+          const loaded = typeof updatedEvent.mobile_settings === 'string'
+            ? JSON.parse(updatedEvent.mobile_settings)
+            : updatedEvent.mobile_settings;
+          if (loaded && typeof loaded === 'object') {
+            setSettings((prev: any) => ({ ...prev, ...loaded }));
+          }
+        }
+      }
       setSaveSuccess(true);
       setTimeout(() => setSaveSuccess(false), 3000);
     } catch (err) {
       console.error('Error al guardar la configuración de la app móvil:', err);
-      // Reintento de respaldo o endpoint específico si no soporta mobile_settings directo
-      try {
-        await api.post(`/events/${eventId}/settings`, { settings });
-        setSaveSuccess(true);
-        setTimeout(() => setSaveSuccess(false), 3000);
-      } catch (fallbackErr) {
-        console.error('Error en fallback de guardado:', fallbackErr);
-      }
+      alert('Ocurrió un error al guardar la configuración. Revisa la consola o intenta nuevamente.');
     } finally {
       setIsSavingSettings(false);
     }
@@ -406,6 +411,14 @@ export default function PhotoManager({ eventId, activeSubTab, onSubTabChange }: 
         }
         if (ev.banner_image || ev.image_url) {
           setEventColorImage(ev.banner_image || ev.image_url);
+        }
+        if (ev.mobile_settings) {
+          const loaded = typeof ev.mobile_settings === 'string'
+            ? JSON.parse(ev.mobile_settings)
+            : ev.mobile_settings;
+          if (loaded && typeof loaded === 'object') {
+            setSettings((prev: any) => ({ ...prev, ...loaded }));
+          }
         }
       }
     } catch (err) {
@@ -658,7 +671,10 @@ export default function PhotoManager({ eventId, activeSubTab, onSubTabChange }: 
           <div className="flex flex-col items-center justify-center h-full shrink-0">
             <div className="flex flex-col items-center justify-center h-full py-0">
               {/* ENVOLTORIO CONTENEDOR DEL PREVIEW (INCLUYE EL TELÉFONO Y LOS BOTONES FLOTANTES A SU DERECHA) */}
-              <div className="relative flex items-center justify-center h-full max-h-full pr-14">
+              <div 
+                id="mobile-preview-column"
+                className="relative flex items-center justify-center h-full max-h-full pr-14"
+              >
                 {/* FRAME DEL TELÉFONO CON ASPECT RATIO DINÁMICO (9 : 18 -> FORMATO ANDROID INTERMEDIO ESTÁNDAR) */}
                 <div 
                   className="h-full max-h-full aspect-[9/18] rounded-[22px] p-1.5 border-[4px] shadow-2xl relative flex flex-col justify-center shrink-0 overflow-hidden"
@@ -688,7 +704,7 @@ export default function PhotoManager({ eventId, activeSubTab, onSubTabChange }: 
                     data={{ settings }}
                     event={{ ...eventData, title: settings.welcome_title || eventData?.name || eventData?.title }}
                     previewView={previewView}
-                    previewButtonState={containerTarget === 'botones' ? buttonState : undefined}
+                    previewButtonState={buttonState}
                   />
                 </div>
 
@@ -1839,12 +1855,12 @@ export default function PhotoManager({ eventId, activeSubTab, onSubTabChange }: 
                                           eventColorImage={eventColorImage}
                                           styleConfig={{
                                             backgroundColor: settings[`${buttonPrefix}_bg_type`] === 'gradient' && settings[`${buttonPrefix}_gradient_data`]
-                                              ? (typeof settings[`${buttonPrefix}_gradient_data`] === 'string' ? settings[`${buttonPrefix}_gradient_data`] : settings[`${buttonPrefix}_bg_color`] || '#E07A5F')
-                                              : (settings[`${buttonPrefix}_bg_color`] || '#E07A5F'),
+                                              ? (typeof settings[`${buttonPrefix}_gradient_data`] === 'string' ? settings[`${buttonPrefix}_gradient_data`] : settings[`${buttonPrefix}_bg_color`] || settings.global_button_bg || '#6366F1')
+                                              : (settings[`${buttonPrefix}_bg_color`] || (buttonState === 'hover' ? (settings.global_button_hover_bg || settings.global_button_bg) : settings.global_button_bg) || '#6366F1'),
                                             borderWidth: settings[`${buttonPrefix}_border_width`] ?? 0,
                                             borderStyle: settings[`${buttonPrefix}_border_style`] || 'solid',
-                                            borderColor: settings[`${buttonPrefix}_border_color`] || '#E07A5F',
-                                            borderRadius: settings[`${buttonPrefix}_border_radius`] ?? 12,
+                                            borderColor: settings[`${buttonPrefix}_border_color`] || (buttonState === 'hover' ? (settings.global_button_hover_bg || settings.global_button_bg) : settings.global_button_bg) || '#6366F1',
+                                            borderRadius: settings[`${buttonPrefix}_border_radius`] ?? settings.global_button_radius ?? 12,
                                             shadowColor: settings[`${buttonPrefix}_shadow_color`] || '#000000',
                                             shadowBlur: settings[`${buttonPrefix}_shadow_blur`] ?? 0,
                                             shadowOffsetX: settings[`${buttonPrefix}_shadow_offset_x`] ?? 0,
@@ -3661,12 +3677,12 @@ export default function PhotoManager({ eventId, activeSubTab, onSubTabChange }: 
                                           eventColorImage={eventColorImage}
                                           styleConfig={{
                                             backgroundColor: settings[`${buttonPrefix}_bg_type`] === 'gradient' && settings[`${buttonPrefix}_gradient_data`]
-                                              ? (typeof settings[`${buttonPrefix}_gradient_data`] === 'string' ? settings[`${buttonPrefix}_gradient_data`] : settings[`${buttonPrefix}_bg_color`] || '#E07A5F')
-                                              : (settings[`${buttonPrefix}_bg_color`] || '#E07A5F'),
+                                              ? (typeof settings[`${buttonPrefix}_gradient_data`] === 'string' ? settings[`${buttonPrefix}_gradient_data`] : settings[`${buttonPrefix}_bg_color`] || settings.global_button_bg || '#6366F1')
+                                              : (settings[`${buttonPrefix}_bg_color`] || (buttonState === 'hover' ? (settings.global_button_hover_bg || settings.global_button_bg) : settings.global_button_bg) || '#6366F1'),
                                             borderWidth: settings[`${buttonPrefix}_border_width`] ?? 0,
                                             borderStyle: settings[`${buttonPrefix}_border_style`] || 'solid',
-                                            borderColor: settings[`${buttonPrefix}_border_color`] || '#E07A5F',
-                                            borderRadius: settings[`${buttonPrefix}_border_radius`] ?? 12,
+                                            borderColor: settings[`${buttonPrefix}_border_color`] || (buttonState === 'hover' ? (settings.global_button_hover_bg || settings.global_button_bg) : settings.global_button_bg) || '#6366F1',
+                                            borderRadius: settings[`${buttonPrefix}_border_radius`] ?? settings.global_button_radius ?? 12,
                                             shadowColor: settings[`${buttonPrefix}_shadow_color`] || '#000000',
                                             shadowBlur: settings[`${buttonPrefix}_shadow_blur`] ?? 0,
                                             shadowOffsetX: settings[`${buttonPrefix}_shadow_offset_x`] ?? 0,
@@ -4673,8 +4689,9 @@ export default function PhotoManager({ eventId, activeSubTab, onSubTabChange }: 
                                     </div>
                                   </div>
 
-                                  {/* SECCIÓN: LOGO DEL EVENTO EN CÁMARA */}
-                                  <div className="rounded-2xl p-4 border shadow-sm flex flex-col justify-between" style={{ backgroundColor: 'var(--bg-card)', borderColor: 'var(--border-color)' }}>
+                                  <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                                    {/* SECCIÓN: LOGO DEL EVENTO EN CÁMARA */}
+                                    <div className="rounded-2xl p-4 border shadow-sm flex flex-col justify-between" style={{ backgroundColor: 'var(--bg-card)', borderColor: 'var(--border-color)' }}>
                                     <div>
                                       <div className="pb-2 border-b flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2" style={{ borderColor: 'var(--border-color)' }}>
                                         <div className="flex items-center gap-2">
@@ -5047,6 +5064,7 @@ export default function PhotoManager({ eventId, activeSubTab, onSubTabChange }: 
                                           </div>
                                         </div>
                                       </div>
+                                    </div>
                                     </div>
                                   </div>
                                 </div>

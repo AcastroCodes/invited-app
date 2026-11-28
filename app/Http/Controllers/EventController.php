@@ -25,6 +25,7 @@ class EventController extends Controller
             'description' => 'nullable|string',
             'status' => 'nullable|string',
             'services' => 'nullable|json',
+            'mobile_settings' => 'nullable',
             'colors' => 'nullable',
             'color_image' => 'nullable|image|max:4096',
             'logo' => 'nullable|image|max:2048',
@@ -44,6 +45,10 @@ class EventController extends Controller
 
         if (isset($validated['services']) && is_string($validated['services'])) {
             $validated['services'] = json_decode($validated['services'], true);
+        }
+
+        if (isset($validated['mobile_settings']) && is_string($validated['mobile_settings'])) {
+            $validated['mobile_settings'] = json_decode($validated['mobile_settings'], true);
         }
 
         if (isset($validated['colors']) && is_string($validated['colors'])) {
@@ -82,6 +87,7 @@ class EventController extends Controller
             'description' => 'nullable|string',
             'status' => 'nullable|string',
             'services' => 'nullable|json',
+            'mobile_settings' => 'nullable',
             'colors' => 'nullable',
             'color_image' => 'nullable|image|max:4096',
             'logo' => 'nullable|image|max:2048',
@@ -103,6 +109,10 @@ class EventController extends Controller
 
         if (isset($validated['services']) && is_string($validated['services'])) {
             $validated['services'] = json_decode($validated['services'], true);
+        }
+
+        if (isset($validated['mobile_settings']) && is_string($validated['mobile_settings'])) {
+            $validated['mobile_settings'] = json_decode($validated['mobile_settings'], true);
         }
 
         if (isset($validated['colors']) && is_string($validated['colors'])) {

@@ -353,7 +353,10 @@ export default function AppMovilConfig() {
       <div className="flex flex-col items-center justify-center h-full shrink-0">
         <div className="flex flex-col items-center justify-center h-full py-0">
           {/* ENVOLTORIO CONTENEDOR DEL PREVIEW (INCLUYE EL TELÉFONO Y LOS BOTONES FLOTANTES A SU DERECHA) */}
-          <div className="relative flex items-center justify-center h-full max-h-full pr-14">
+          <div 
+            id="mobile-preview-column"
+            className="relative flex items-center justify-center h-full max-h-full pr-14"
+          >
             {/* FRAME DEL TELÉFONO CON ASPECT RATIO DINÁMICO (9 : 18 -> FORMATO ANDROID INTERMEDIO ESTÁNDAR) */}
             <div
               className="h-full max-h-full aspect-[9/18] rounded-[22px] p-1.5 border-[4px] shadow-2xl relative flex flex-col justify-center shrink-0 overflow-hidden"

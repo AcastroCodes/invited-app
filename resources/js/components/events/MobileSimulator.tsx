@@ -24,7 +24,8 @@ import {
     Hourglass,
     Tv,
     MapPin,
-    UserPlus
+    UserPlus,
+    SwitchCamera
 } from "lucide-react";
 
 interface MobileSimulatorProps {
@@ -96,17 +97,40 @@ export default function MobileSimulator({
         const prefix = isHover ? "button_hover" : "button";
 
         const bgType = settings[`${prefix}_bg_type`] || (isHover ? (settings.button_bg_type || "color") : "color");
-        const bgColor = settings[`${prefix}_bg_color`] || (isHover ? (settings.button_bg_color || settings.global_button_bg || "var(--primary-accent)") : (settings.button_bg_color || settings.global_button_bg || "var(--primary-accent)"));
+        const rawBgColor = settings[`${prefix}_bg_color`]
+            || (isHover ? (settings.button_bg_color || settings.global_button_hover_bg || settings.global_button_bg) : (settings.button_bg_color || settings.global_button_bg))
+            || "var(--primary-accent)";
         const bgOpacity = settings[`${prefix}_bg_opacity`] ?? (isHover ? (settings.button_bg_opacity ?? 100) : 100);
         const borderRadius = settings[`${prefix}_border_radius`] ?? (isHover ? (settings.button_border_radius ?? settings.global_button_radius ?? 16) : (settings.button_border_radius ?? settings.global_button_radius ?? 16));
+        const isGlass = settings[`${prefix}_glass_enabled`] ?? (isHover ? (settings.button_glass_enabled ?? false) : false);
 
-        let background = bgColor;
+        let background: string | undefined = undefined;
         let backgroundImage: string | undefined = undefined;
 
         if (bgType === "color") {
-            const opacityHex = Math.round((parseInt(bgOpacity) || 0) * 2.55).toString(16).padStart(2, "0");
-            background = `${bgColor}${opacityHex}`;
+            const op = Math.max(0, Math.min(100, parseInt(String(bgOpacity)) || 0)) / 100;
+            if (rawBgColor.startsWith('#')) {
+                let hex = rawBgColor.slice(1);
+                if (hex.length === 3) hex = hex.split('').map((c: string) => c + c).join('');
+                if (hex.length >= 6) {
+                    const r = parseInt(hex.slice(0, 2), 16) || 0;
+                    const g = parseInt(hex.slice(2, 4), 16) || 0;
+                    const b = parseInt(hex.slice(4, 6), 16) || 0;
+                    background = op < 1 ? `rgba(${r}, ${g}, ${b}, ${op})` : `#${hex.slice(0, 6)}`;
+                } else {
+                    background = rawBgColor;
+                }
+            } else if (rawBgColor.startsWith('rgb(')) {
+                background = rawBgColor.replace('rgb(', 'rgba(').replace(')', `, ${op})`);
+            } else if (rawBgColor.startsWith('rgba(')) {
+                background = rawBgColor.replace(/rgba\(([^,]+),([^,]+),([^,]+),[^)]+\)/, `rgba($1,$2,$3, ${op})`);
+            } else if (rawBgColor.startsWith('var(')) {
+                background = op < 1 ? `color-mix(in srgb, ${rawBgColor} ${Math.round(op * 100)}%, transparent)` : rawBgColor;
+            } else {
+                background = rawBgColor;
+            }
         } else if (bgType === "gradient") {
+            background = 'transparent';
             const gradData = settings[`${prefix}_gradient_data`] || (isHover ? settings.button_gradient_data : undefined);
             if (gradData) {
                 backgroundImage = activeGenerateGradient(gradData);
@@ -127,17 +151,25 @@ export default function MobileSimulator({
         const shadowX = settings[`${prefix}_shadow_offset_x`] ?? (isHover ? (settings.button_shadow_offset_x ?? 0) : 0);
         const shadowY = settings[`${prefix}_shadow_offset_y`] ?? (isHover ? (settings.button_shadow_offset_y ?? 0) : 0);
 
+        const btnColor = isHover
+            ? (settings.welcome_button_hover_font_color || settings.global_button_hover_text || '#ffffff')
+            : (settings.welcome_button_font_color || settings.global_button_text || '#ffffff');
+        const btnFontFamily = settings.welcome_button_font_family || settings.global_button_font_family || 'Inter';
+
         return {
             backgroundColor: background,
             backgroundImage,
             backgroundSize: "cover",
             backgroundPosition: "center",
-            color: settings.global_button_text || "#ffffff",
+            color: btnColor,
+            fontFamily: btnFontFamily,
             borderRadius: `${borderRadius}px`,
             borderWidth: borderWidth > 0 && borderStyle !== "none" ? `${borderWidth}px` : undefined,
             borderStyle: borderWidth > 0 && borderStyle !== "none" ? borderStyle : undefined,
             borderColor: borderWidth > 0 && borderStyle !== "none" ? borderColor : undefined,
             boxShadow: (shadowBlur || shadowX || shadowY) ? `${shadowX}px ${shadowY}px ${shadowBlur}px ${shadowColor}` : undefined,
+            backdropFilter: isGlass ? 'blur(12px)' : undefined,
+            WebkitBackdropFilter: isGlass ? 'blur(12px)' : undefined,
         };
     };
 
@@ -1048,10 +1080,10 @@ export default function MobileSimulator({
                                     {/* Botón Continuar */}
                                     <button
                                         type="button"
-                                        className="w-4/5 py-2.5 rounded-xl text-[11px] font-black uppercase tracking-widest shadow-lg flex items-center justify-center gap-2 cursor-pointer"
-                                        style={activeGetButtonStyles(false)}
+                                        className="w-4/5 py-2.5 rounded-xl text-[11px] font-black uppercase tracking-widest shadow-lg flex items-center justify-center gap-2 cursor-pointer transition-all active:scale-95"
+                                        style={activeGetButtonStyles()}
                                     >
-                                        Continuar <ArrowLeft className="w-3 h-3 rotate-180" />
+                                        {settings.welcome_button_text || "Continuar"} <ArrowLeft className="w-3 h-3 rotate-180" />
                                     </button>
                                     </div>
                                 </div>
@@ -1200,8 +1232,8 @@ export default function MobileSimulator({
                                         {/* Botón Verificar */}
                                         <button
                                             type="button"
-                                            className="w-4/5 py-2.5 rounded-xl text-[11px] font-black uppercase tracking-widest shadow-lg flex items-center justify-center gap-2 cursor-pointer"
-                                            style={activeGetButtonStyles(false)}
+                                            className="w-4/5 py-2.5 rounded-xl text-[11px] font-black uppercase tracking-widest shadow-lg flex items-center justify-center gap-2 cursor-pointer transition-all active:scale-95"
+                                            style={activeGetButtonStyles()}
                                         >
                                             Verificar Ubicación
                                         </button>
@@ -1363,8 +1395,8 @@ export default function MobileSimulator({
                                         {/* Botón Registrar */}
                                         <button
                                             type="button"
-                                            className="w-4/5 py-2.5 rounded-xl text-[11px] font-black uppercase tracking-widest shadow-lg flex items-center justify-center gap-2 cursor-pointer"
-                                            style={activeGetButtonStyles(false)}
+                                            className="w-4/5 py-2.5 rounded-xl text-[11px] font-black uppercase tracking-widest shadow-lg flex items-center justify-center gap-2 cursor-pointer transition-all active:scale-95"
+                                            style={activeGetButtonStyles()}
                                         >
                                             Registrarme
                                         </button>
@@ -1799,7 +1831,7 @@ export default function MobileSimulator({
                     return (
                     <div
                         className="absolute inset-0 z-[2] bg-cover bg-center overflow-hidden flex flex-col"
-                        style={{ backgroundColor: "#111", backgroundImage: "linear-gradient(135deg, #2a1a3e 0%, #16213e 50%, #0f3460 100%)" }}
+                        style={{ backgroundColor: "#111", backgroundImage: "linear-gradient(180deg, #131038 0%, #1c1566 40%, #2b1bd7 100%)" }}
                     >
                         {/* Logos en Cámara */}
                         {eventCfg.show && (
@@ -1853,203 +1885,152 @@ export default function MobileSimulator({
                                 <div className="p-1 aspect-square flex items-center justify-center text-white"><Fingerprint size={8} /></div>
                             </div>
 
-                            {/* Right Pill (Flash, Reverse, Timer, Zoom) */}
+                            {/* Right Pill (Timer) */}
                             <div
-                                className="flex flex-row backdrop-blur-md border shadow-2xl overflow-hidden border-white/10 px-2 items-center justify-center h-[28px]"
+                                className="flex flex-row backdrop-blur-md border shadow-2xl overflow-hidden border-white/10 px-2.5 items-center justify-center h-[28px]"
                                 style={{
                                     ...getContainerStyles(),
                                     opacity: 0.75,
                                     borderRadius: "10px",
                                 }}
                             >
-                                <div className="p-1 aspect-square flex items-center justify-center text-white"><ZapOff size={8} /></div>
-                                <div className="bg-white/10 w-px h-4 mx-0.5 my-auto" />
-                                <div className="p-1 aspect-square flex items-center justify-center text-white"><RefreshCw size={8} /></div>
-                                <div className="bg-white/10 w-px h-4 mx-0.5 my-auto" />
                                 <div className="p-0.5 flex flex-col items-center justify-center text-white">
-                                    <Timer size={8} />
-                                    <span className="text-[4px] font-black uppercase mt-[1px]">OFF</span>
-                                </div>
-                                <div className="bg-white/10 w-px h-4 mx-0.5 my-auto" />
-                                <div className="p-0.5 flex flex-col items-center justify-center text-white">
-                                    <Search size={8} />
-                                    <span className="text-[4px] font-black uppercase mt-[1px]">1.0x</span>
+                                    <Timer size={9} />
+                                    <span className="text-[5px] font-black uppercase mt-[1px]">OFF</span>
                                 </div>
                             </div>
                         </div>
 
                         <div className="flex-1" />
 
-                        {/* Bottom Dock Area */}
-                        <div className="w-full relative z-30 h-[100px]">
-                            {/* 1. Square box for Galería on the bottom left (56px) exactly matching dock height */}
-                            <div
-                                className="absolute shadow-xl flex flex-col items-center justify-center cursor-pointer z-50 backdrop-blur-md"
-                                style={{
-                                    width: `42px`,
-                                    height: `42px`,
-                                    bottom: `6px`,
-                                    left: `6px`,
-                                    borderRadius: "12px",
-                                    ...getContainerStyles(),
-                                    opacity: 0.75,
-                                }}
-                            >
-                                <ImageIcon size={14} color="white" className="text-white/90" />
-                                <span className="text-[6px] font-bold text-white/90 uppercase tracking-widest mt-0.5">Galería</span>
-                            </div>
-
-                            {/* 2. Long bar for Services (Height 56px) - aligned with Galeria */}
-                            <div
-                                className="absolute z-40 flex items-center px-4"
-                                style={{
-                                    height: `42px`,
-                                    bottom: `6px`,
-                                    left: `54px`,
-                                    right: `6px`,
-                                }}
-                            >
-                                {/* Background with Mask */}
+                        {/* Bottom Dock Area (Matches User Reference Image with True Concentric Cradle) */}
+                        <div className="w-full relative z-30 h-[76px]">
+                            {/* Seamless Background Wrapper with Single Unified Drop Shadow */}
+                            <div className="absolute inset-0 pointer-events-none drop-shadow-[0_-4px_12px_rgba(0,0,0,0.08)]">
+                                {/* Left Wing */}
                                 <div
-                                    className="absolute inset-0 z-[-1] pointer-events-none shadow-xl backdrop-blur-md overflow-hidden"
+                                    className="absolute left-0 bottom-0 bg-white rounded-tl-[18px]"
                                     style={{
-                                        borderRadius: "12px 12px 0 0",
-                                        ...barStyles,
-                                        WebkitMaskImage: dockEncodedMask,
-                                        maskImage: dockEncodedMask,
-                                        WebkitMaskSize: "100% 100%",
-                                        maskSize: "100% 100%",
-                                    }}
-                                >
-                                    {/* Video o Imagen de fondo para la Barra */}
-                                    {(settings.bar_bg_type === 'video' ||
-                                      String(settings.bar_image_url || '').startsWith('data:video') ||
-                                      String(settings.bar_image_url || '').match(/\.(mp4|webm|ogg)$/i)) && settings.bar_image_url ? (
-                                        <video
-                                            src={settings.bar_image_url}
-                                            autoPlay
-                                            loop
-                                            muted
-                                            playsInline
-                                            className={`absolute inset-0 w-full h-full object-cover z-0 pointer-events-none ${settings.bar_video_rotate ? 'scale-[2.2] rotate-90' : ''}`}
-                                        />
-                                    ) : settings.bar_image_url ? (
-                                        <div
-                                            className="absolute inset-0 w-full h-full bg-cover bg-center z-0 pointer-events-none"
-                                            style={{ backgroundImage: `url(${settings.bar_image_url})` }}
-                                        />
-                                    ) : null}
-
-                                    {/* Capa de tinte / color y desenfoque glass para Barra */}
-                                    {settings.bar_image_url && (
-                                        <div
-                                            className={`absolute inset-0 w-full h-full z-[1] pointer-events-none ${
-                                                (settings.bar_glass_enabled ?? true) ? 'backdrop-blur-md' : ''
-                                            }`}
-                                            style={{
-                                                backgroundColor: (() => {
-                                                    const bgColor = settings.bar_bg_color || "#1e293b";
-                                                    const bgOpacity = settings.bar_bg_opacity ?? 85;
-                                                    const opacityHex = Math.round((parseInt(bgOpacity) || 0) * 2.55).toString(16).padStart(2, "0");
-                                                    return `${bgColor}${opacityHex}`;
-                                                })()
-                                            }}
-                                        />
-                                    )}
-                                </div>
-                                {/* Service Icons inside dock */}
-                                <div className="flex items-center h-full absolute left-[8px]" style={{ width: `${franjaWidth - 16}px` }}>
-                                    {/* Active/Selected Mode: Show */}
-                                    <div className="flex-1 flex justify-center items-center h-full relative z-10">
-                                        <div className="relative flex flex-col items-center justify-center w-full h-full bg-transparent">
-                                            <div
-                                                className="relative flex justify-center items-center rounded-full shadow-xl"
-                                                style={{
-                                                    width: '30px',
-                                                    height: '30px',
-                                                    transform: 'translateY(-16px)',
-                                                }}
-                                            >
-                                                <div
-                                                    className="absolute inset-0"
-                                                    style={{
-                                                        ...getContainerStyles(),
-                                                        borderRadius: '9999px',
-                                                        opacity: 0.75,
-                                                    }}
-                                                />
-                                                <div className="relative z-10 flex items-center justify-center">
-                                                    <Presentation size={14} className="text-white" />
-                                                </div>
-                                            </div>
-                                            <span
-                                                className="absolute font-bold uppercase tracking-widest whitespace-nowrap text-white"
-                                                style={{
-                                                    fontSize: '6.5px',
-                                                    bottom: '3px',
-                                                    transform: 'translateY(-3px)',
-                                                }}
-                                            >
-                                                Show
-                                            </span>
-                                        </div>
-                                    </div>
-                                    {/* Inactive Modes */}
-                                    <div className="flex-1 flex justify-center items-center h-full relative z-10 opacity-50">
-                                        <div className="relative flex flex-col items-center justify-center w-full h-full bg-transparent">
-                                            <LayoutGrid size={12} color="white" />
-                                        </div>
-                                    </div>
-                                    <div className="flex-1 flex justify-center items-center h-full relative z-10 opacity-50">
-                                        <div className="relative flex flex-col items-center justify-center w-full h-full bg-transparent">
-                                            <MessageCircle size={12} color="white" />
-                                        </div>
-                                    </div>
-                                </div>
-                            </div>
-
-                            {/* 3. Huge Shutter Button on the bottom right (64x64) positioned at 85.5% */}
-                            <div
-                                className="absolute z-50 flex items-center justify-center shadow-2xl"
-                                style={{
-                                    width: '48px',
-                                    height: '48px',
-                                    bottom: '24px',
-                                    left: '85.5%',
-                                    transform: `translateX(-50%)`,
-                                }}
-                            >
-                                <div
-                                    className="absolute inset-0 m-auto rounded-full backdrop-blur-md border border-white/10"
-                                    style={{
-                                        ...getContainerStyles(),
-                                        borderRadius: "9999px",
-                                        opacity: 0.75,
-                                        width: "84.1%",
-                                        height: "84.1%",
+                                        right: "calc(50% + 49px)",
+                                        top: "28px",
                                     }}
                                 />
 
-                                <svg viewBox="0 0 512 512" className="w-[92%] h-[92%] absolute inset-0 m-auto pointer-events-none overflow-visible">
-                                    <defs>
-                                        <mask id="shutter-mask-simulator">
-                                            <rect width="512" height="512" fill="white" />
-                                            <circle cx="256" cy="256" r="60" fill="black" />
-                                            <g stroke="black" strokeWidth="20" strokeLinecap="square">
-                                                <line x1="256" y1="216" x2="512" y2="216" transform="rotate(0, 256, 256)" />
-                                                <line x1="256" y1="216" x2="512" y2="216" transform="rotate(60, 256, 256)" />
-                                                <line x1="256" y1="216" x2="512" y2="216" transform="rotate(120, 256, 256)" />
-                                                <line x1="256" y1="216" x2="512" y2="216" transform="rotate(180, 256, 256)" />
-                                                <line x1="256" y1="216" x2="512" y2="216" transform="rotate(240, 256, 256)" />
-                                                <line x1="256" y1="216" x2="512" y2="216" transform="rotate(300, 256, 256)" />
-                                            </g>
-                                        </mask>
-                                    </defs>
-                                    <g style={{ transformOrigin: "256px 256px", transform: "scale(0.8)" }}>
-                                        <circle cx="256" cy="256" r="220" fill="none" stroke="#ffffff" strokeWidth="28" />
-                                        <circle cx="256" cy="256" r="185" fill="#ffffff" mask="url(#shutter-mask-simulator)" />
-                                    </g>
-                                </svg>
+                                {/* Center Scoop (Fixed 100px width with 1:1 aspect ratio, zero stretching distortion) */}
+                                <div
+                                    className="absolute left-1/2 -translate-x-1/2 bottom-0 top-0 w-[100px]"
+                                >
+                                    <svg
+                                        viewBox="0 0 100 76"
+                                        className="w-full h-full"
+                                    >
+                                        <path
+                                            d="M 0,76 L 0,28 L 4.3,28 A 11,11 0 0,1 15.0,36.4 A 36,36 0 0,0 85.0,36.4 A 11,11 0 0,1 95.7,28 L 100,28 L 100,76 Z"
+                                            fill="#ffffff"
+                                        />
+                                    </svg>
+                                </div>
+
+                                {/* Right Wing */}
+                                <div
+                                    className="absolute right-0 bottom-0 bg-white rounded-tr-[18px]"
+                                    style={{
+                                        left: "calc(50% + 49px)",
+                                        top: "28px",
+                                    }}
+                                />
+                            </div>
+
+                            {/* Floating Shutter Button in the Scoop (Center) */}
+                            <div
+                                className="absolute left-1/2 -translate-x-1/2 z-50 flex flex-col items-center select-none"
+                                style={{ top: "3px" }}
+                            >
+                                <div
+                                    className="w-[50px] h-[50px] rounded-full flex items-center justify-center shadow-lg bg-white cursor-pointer active:scale-95 transition-transform overflow-hidden relative"
+                                    style={{
+                                        border: "3.5px solid var(--primary-accent, #4338ca)",
+                                    }}
+                                >
+                                    <svg viewBox="0 0 100 100" className="w-[30px] h-[30px]">
+                                        <defs>
+                                            <mask id="aperture-shutter-mask-bottom">
+                                                <rect width="100" height="100" fill="white" />
+                                                <circle cx="50" cy="50" r="14" fill="black" />
+                                                <g stroke="black" strokeWidth="4.5" strokeLinecap="square">
+                                                    <line x1="50" y1="41" x2="100" y2="41" transform="rotate(0, 50, 50)" />
+                                                    <line x1="50" y1="41" x2="100" y2="41" transform="rotate(60, 50, 50)" />
+                                                    <line x1="50" y1="41" x2="100" y2="41" transform="rotate(120, 50, 50)" />
+                                                    <line x1="50" y1="41" x2="100" y2="41" transform="rotate(180, 50, 50)" />
+                                                    <line x1="50" y1="41" x2="100" y2="41" transform="rotate(240, 50, 50)" />
+                                                    <line x1="50" y1="41" x2="100" y2="41" transform="rotate(300, 50, 50)" />
+                                                </g>
+                                            </mask>
+                                        </defs>
+                                        <circle
+                                            cx="50"
+                                            cy="50"
+                                            r="46"
+                                            fill="var(--primary-accent, #4338ca)"
+                                            mask="url(#aperture-shutter-mask-bottom)"
+                                        />
+                                    </svg>
+                                </div>
+                            </div>
+
+                            {/* 7-Slot Navigation Content: Galería, Cambio Cámara, [Espacio], [Botón Captura], [Espacio], Flash, Zoom */}
+                            <div className="absolute inset-x-0 bottom-0 top-[28px] flex items-center px-1 z-40">
+                                {/* Actions Row: 7 columns matching the reference spacing */}
+                                <div className="grid grid-cols-7 items-center w-full">
+                                    {/* 1. Galería */}
+                                    <div className="flex flex-col items-center justify-center cursor-pointer transition-transform active:scale-95 select-none">
+                                        <div className="w-7 h-7 flex items-center justify-center">
+                                            <ImageIcon size={20} className="text-[#374151]" strokeWidth={1.8} />
+                                        </div>
+                                        <span className="text-[7.5px] font-bold text-[#1f2937] tracking-tight mt-0.5">
+                                            Galería
+                                        </span>
+                                    </div>
+
+                                    {/* 2. Cambio de cámara (SwitchCamera) */}
+                                    <div className="flex flex-col items-center justify-center cursor-pointer transition-transform active:scale-95 select-none translate-x-2">
+                                        <div className="w-7 h-7 flex items-center justify-center">
+                                            <SwitchCamera size={20} className="text-[#374151]" strokeWidth={1.8} />
+                                        </div>
+                                        <span className="text-[7.5px] font-bold text-[#1f2937] tracking-tight mt-0.5">
+                                            Girar
+                                        </span>
+                                    </div>
+
+                                    {/* 3. Espacio (deja respirar la curva izquierda) */}
+                                    <div className="pointer-events-none" />
+
+                                    {/* 4. Espacio central (coincide con el botón de captura flotante) */}
+                                    <div className="pointer-events-none" />
+
+                                    {/* 5. Espacio (deja respirar la curva derecha) */}
+                                    <div className="pointer-events-none" />
+
+                                    {/* 6. Flash */}
+                                    <div className="flex flex-col items-center justify-center cursor-pointer transition-transform active:scale-95 select-none -translate-x-2">
+                                        <div className="w-7 h-7 flex items-center justify-center">
+                                            <Zap size={20} className="text-[#374151]" strokeWidth={1.8} />
+                                        </div>
+                                        <span className="text-[7.5px] font-bold text-[#1f2937] tracking-tight mt-0.5">
+                                            Flash
+                                        </span>
+                                    </div>
+
+                                    {/* 7. Zoom */}
+                                    <div className="flex flex-col items-center justify-center cursor-pointer transition-transform active:scale-95 select-none">
+                                        <div className="w-7 h-7 flex items-center justify-center">
+                                            <ZoomIn size={20} className="text-[#374151]" strokeWidth={1.8} />
+                                        </div>
+                                        <span className="text-[7.5px] font-bold text-[#1f2937] tracking-tight mt-0.5">
+                                            Zoom
+                                        </span>
+                                    </div>
+                                </div>
                             </div>
                         </div>
                     </div>

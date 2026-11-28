@@ -262,10 +262,50 @@ export const ColorPickerPopover: React.FC<ColorPickerPopoverProps> = ({
   useEffect(() => {
     if (isOpen && triggerRef.current) {
       const rect = triggerRef.current.getBoundingClientRect();
-      const width = 310;
-      let left = rect.left - width - 10;
-      if (left < 10) left = Math.max(10, rect.left);
-      let top = Math.min(window.innerHeight - 520, Math.max(10, rect.top - 20));
+      const popoverWidth = 270;
+      const popoverHeight = 500;
+      const screenW = window.innerWidth;
+      const screenH = window.innerHeight;
+
+      // Buscar el límite derecho del contenedor de preview (simulador móvil)
+      const previewEl = document.getElementById('mobile-preview-column')
+        || document.querySelector('[data-mobile-simulator]')
+        || document.querySelector('.aspect-\\[9\\/18\\]')?.parentElement;
+      const minAllowedLeft = previewEl ? previewEl.getBoundingClientRect().right + 12 : 10;
+
+      // Detectar si este colorpicker se abrió dentro de otro popover (ej. StylePickerPopover)
+      const parentPopover = triggerRef.current.closest('[data-popover-container]');
+
+      let left: number;
+      let top: number;
+
+      if (parentPopover) {
+        const parentRect = parentPopover.getBoundingClientRect();
+        // Abrir a la derecha del modal padre
+        if (parentRect.right + 10 + popoverWidth <= screenW - 10) {
+          left = parentRect.right + 10;
+        } else if (parentRect.left - popoverWidth - 10 >= minAllowedLeft) {
+          left = parentRect.left - popoverWidth - 10;
+        } else {
+          left = Math.max(minAllowedLeft, screenW - popoverWidth - 15);
+        }
+        top = Math.max(10, Math.min(screenH - popoverHeight - 15, parentRect.top));
+      } else {
+        // Trigger normal: preferencia abrir a la derecha si cabe
+        if (rect.right + 10 + popoverWidth <= screenW - 10) {
+          left = rect.right + 10;
+        } else if (rect.left - popoverWidth - 10 >= minAllowedLeft) {
+          left = rect.left - popoverWidth - 10;
+        } else {
+          left = Math.max(minAllowedLeft, Math.min(rect.left, screenW - popoverWidth - 15));
+        }
+        top = Math.max(10, Math.min(screenH - popoverHeight - 15, rect.top - 20));
+      }
+
+      // Clamp seguro
+      left = Math.max(minAllowedLeft, Math.min(screenW - popoverWidth - 10, left));
+      top = Math.max(10, Math.min(screenH - popoverHeight - 10, top));
+
       setPopoverCoords({ top, left });
     }
   }, [isOpen]);
@@ -321,11 +361,15 @@ export const ColorPickerPopover: React.FC<ColorPickerPopoverProps> = ({
       {/* Ventana Flotante Popover */}
       {isOpen && createPortal(
         <>
-          <div className="fixed inset-0 z-40" onClick={handleCancel} />
+          <div
+            className={`fixed inset-0 ${triggerRef.current?.closest('[data-popover-container]') ? 'z-[55]' : 'z-40'}`}
+            onClick={handleCancel}
+          />
 
           <div
+            data-popover-container="color-picker"
             onClick={(e) => e.stopPropagation()}
-            className="fixed w-64 p-2.5 rounded-xl shadow-2xl border z-50 animate-in fade-in zoom-in-95 duration-150 flex flex-col justify-between"
+            className={`fixed w-64 p-2.5 rounded-xl shadow-2xl border ${triggerRef.current?.closest('[data-popover-container]') ? 'z-[60]' : 'z-50'} animate-in fade-in zoom-in-95 duration-150 flex flex-col justify-between`}
             style={{
               top: `${popoverCoords.top}px`,
               left: `${popoverCoords.left}px`,

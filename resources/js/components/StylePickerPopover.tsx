@@ -208,11 +208,32 @@ export const StylePickerPopover: React.FC<StylePickerPopoverProps> = ({
     if (isOpen && triggerRef.current) {
       const rect = triggerRef.current.getBoundingClientRect();
       const popoverWidth = 280;
-      let left = rect.left - popoverWidth - 10;
-      if (left < 10) {
-        left = Math.max(10, rect.left);
+      const popoverHeight = 440;
+      const screenW = window.innerWidth;
+      const screenH = window.innerHeight;
+
+      // Buscar el límite derecho del contenedor de preview (simulador móvil)
+      const previewEl = document.getElementById('mobile-preview-column') 
+        || document.querySelector('[data-mobile-simulator]') 
+        || document.querySelector('.aspect-\\[9\\/18\\]')?.parentElement;
+      const minAllowedLeft = previewEl ? previewEl.getBoundingClientRect().right + 12 : 10;
+
+      let left: number;
+      // Preferencia 1: Abrir hacia la derecha del trigger si cabe en pantalla
+      if (rect.right + 10 + popoverWidth <= screenW - 10) {
+        left = rect.right + 10;
+      } else if (rect.left - popoverWidth - 10 >= minAllowedLeft) {
+        // Preferencia 2: Si no cabe a la derecha, abrir a la izquierda SIEMPRE que no invada el preview
+        left = rect.left - popoverWidth - 10;
+      } else {
+        // Preferencia 3: Alinear con el trigger o el margen derecho, respetando minAllowedLeft
+        left = Math.max(minAllowedLeft, Math.min(rect.left, screenW - popoverWidth - 15));
       }
-      let top = Math.min(window.innerHeight - 440, Math.max(10, rect.top - 20));
+
+      // Clamp seguro
+      left = Math.max(minAllowedLeft, Math.min(screenW - popoverWidth - 10, left));
+      const top = Math.max(10, Math.min(screenH - popoverHeight - 15, rect.top - 20));
+
       setPopoverCoords({ top, left });
 
       // Seleccionar automáticamente la pestaña relevante si hay borde o sombra activos
@@ -315,6 +336,7 @@ export const StylePickerPopover: React.FC<StylePickerPopoverProps> = ({
           />
 
           <div
+            data-popover-container="style-picker"
             onClick={(e) => e.stopPropagation()}
             className="fixed w-64 p-2.5 rounded-xl shadow-2xl border z-50 animate-in fade-in zoom-in-95 duration-150"
             style={{
