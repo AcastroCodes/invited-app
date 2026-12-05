@@ -1203,6 +1203,29 @@ export default function PhotoManager({ eventId, activeSubTab, onSubTabChange }: 
                               </div>
 
                               <div className="flex flex-col md:flex-row items-stretch md:items-end gap-3">
+                                {/* CHECK MOSTRAR TEXTO (solo para Barra) */}
+                                {isBarBtnFont && (
+                                  <div className="shrink-0">
+                                    <label className="block text-xs font-bold mb-1.5" style={{ color: 'var(--text-muted)' }}>
+                                      Texto
+                                    </label>
+                                    <label
+                                      className="flex items-center gap-2 h-9 px-3 rounded-xl border cursor-pointer select-none text-xs font-bold"
+                                      style={{ backgroundColor: 'var(--bg-app)', borderColor: 'var(--border-color)', color: 'var(--text-main)' }}
+                                      title="Mostrar u ocultar el texto debajo de los iconos de la barra"
+                                    >
+                                      <input
+                                        type="checkbox"
+                                        checked={settings.bar_button_show_text ?? true}
+                                        onChange={(e) => updateSetting('bar_button_show_text', e.target.checked)}
+                                        className="rounded border-gray-400 focus:ring-0 h-3.5 w-3.5 cursor-pointer"
+                                        style={{ accentColor: 'var(--primary-accent)' }}
+                                      />
+                                      <span>Mostrar</span>
+                                    </label>
+                                  </div>
+                                )}
+
                                 {/* TEXTO DEL BOTÓN (solo para Mensaje) */}
                                 {!isBarBtnFont && (
                                   <div className="w-full md:w-52 shrink-0">
@@ -1302,35 +1325,63 @@ export default function PhotoManager({ eventId, activeSubTab, onSubTabChange }: 
                                   </div>
                                 </div>
 
-                                {/* ALINEACIÓN */}
+                                {/* ALINEACIÓN (Arriba/Abajo en Barra; Izq/Cen/Der/Just en Mensaje) */}
                                 <div className="w-full md:w-32 shrink-0">
-                                  <label className="block text-xs font-bold mb-1.5" style={{ color: 'var(--text-muted)' }}>Alineación</label>
-                                  <div className="flex items-center h-9 rounded-xl border p-0.5 gap-0.5 shadow-2xs" style={{ backgroundColor: 'var(--bg-app)', borderColor: 'var(--border-color)' }}>
-                                    {[
-                                      { id: 'left', icon: AlignLeft, title: 'Izquierda' },
-                                      { id: 'center', icon: AlignCenter, title: 'Centro' },
-                                      { id: 'right', icon: AlignRight, title: 'Derecha' },
-                                      { id: 'justify', icon: AlignJustify, title: 'Justificado' },
-                                    ].map((align) => {
-                                      const AlignIcon = align.icon;
-                                      const isAlignActive = curTextAlign === align.id;
-                                      return (
-                                        <button
-                                          key={align.id}
-                                          type="button"
-                                          onClick={() => updateSetting(`${btnFontPrefix}_text_align`, align.id)}
-                                          className="flex-1 h-full rounded-lg flex items-center justify-center transition-all cursor-pointer"
-                                          style={{
-                                            backgroundColor: isAlignActive ? 'var(--primary-accent)' : 'transparent',
-                                            color: isAlignActive ? '#ffffff' : 'var(--text-muted)',
-                                          }}
-                                          title={align.title}
-                                        >
-                                          <AlignIcon size={13} />
-                                        </button>
-                                      );
-                                    })}
-                                  </div>
+                                  <label className="block text-xs font-bold mb-1.5" style={{ color: 'var(--text-muted)' }}>
+                                    {isBarBtnFont ? 'Posición Texto' : 'Alineación'}
+                                  </label>
+                                  {isBarBtnFont ? (
+                                    <div className="flex items-center h-9 rounded-xl border p-0.5 gap-0.5 shadow-2xs" style={{ backgroundColor: 'var(--bg-app)', borderColor: 'var(--border-color)' }}>
+                                      {[
+                                        { id: 'top', label: 'Arriba' },
+                                        { id: 'bottom', label: 'Abajo' },
+                                      ].map((pos) => {
+                                        const isPosActive = (settings.bar_button_text_position || 'bottom') === pos.id;
+                                        return (
+                                          <button
+                                            key={pos.id}
+                                            type="button"
+                                            onClick={() => updateSetting('bar_button_text_position', pos.id)}
+                                            className="flex-1 h-full rounded-lg flex items-center justify-center text-[11px] font-bold transition-all cursor-pointer"
+                                            style={{
+                                              backgroundColor: isPosActive ? 'var(--primary-accent)' : 'transparent',
+                                              color: isPosActive ? '#ffffff' : 'var(--text-muted)',
+                                            }}
+                                            title={`Colocar texto ${pos.label.toLowerCase()} del icono`}
+                                          >
+                                            {pos.label}
+                                          </button>
+                                        );
+                                      })}
+                                    </div>
+                                  ) : (
+                                    <div className="flex items-center h-9 rounded-xl border p-0.5 gap-0.5 shadow-2xs" style={{ backgroundColor: 'var(--bg-app)', borderColor: 'var(--border-color)' }}>
+                                      {[
+                                        { id: 'left', icon: AlignLeft, title: 'Izquierda' },
+                                        { id: 'center', icon: AlignCenter, title: 'Centro' },
+                                        { id: 'right', icon: AlignRight, title: 'Derecha' },
+                                        { id: 'justify', icon: AlignJustify, title: 'Justificado' },
+                                      ].map((align) => {
+                                        const AlignIcon = align.icon;
+                                        const isAlignActive = curTextAlign === align.id;
+                                        return (
+                                          <button
+                                            key={align.id}
+                                            type="button"
+                                            onClick={() => updateSetting(`${btnFontPrefix}_text_align`, align.id)}
+                                            className="flex-1 h-full rounded-lg flex items-center justify-center transition-all cursor-pointer"
+                                            style={{
+                                              backgroundColor: isAlignActive ? 'var(--primary-accent)' : 'transparent',
+                                              color: isAlignActive ? '#ffffff' : 'var(--text-muted)',
+                                            }}
+                                            title={align.title}
+                                          >
+                                            <AlignIcon size={13} />
+                                          </button>
+                                        );
+                                      })}
+                                    </div>
+                                  )}
                                 </div>
 
                                 {/* ESTILO DEL TEXTO (Normal / Sobre) */}
@@ -1340,14 +1391,13 @@ export default function PhotoManager({ eventId, activeSubTab, onSubTabChange }: 
                                     const strokeActiveKey = `${btnStylePrefix}_stroke_active`;
                                     const strokeColorKey = `${btnStylePrefix}_stroke_color`;
                                     const strokeWidthKey = `${btnStylePrefix}_stroke_width`;
-                                    const strokeTypeKey = `${btnStylePrefix}_stroke_type`;
                                     const shadowActiveKey = `${btnStylePrefix}_shadow_active`;
                                     const shadowColorKey = `${btnStylePrefix}_shadow_color`;
                                     const shadowBlurKey = `${btnStylePrefix}_shadow_blur`;
 
                                     return (
                                       <StylePickerPopover
-                                        label={`Estilo (${isH ? 'Sobre' : 'Normal'})`}
+                                        label={isBarBtnFont ? `Texto (${isH ? 'Sobre' : 'Normal'})` : `Estilo (${isH ? 'Sobre' : 'Normal'})`}
                                         elementType="text"
                                         eventColors={eventColors.length > 0 ? eventColors : ['#E07A5F', '#F2CC8F', '#52B788', '#E63946', '#0A0A0A', '#1E1B4B']}
                                         eventColorImage={eventColorImage}
@@ -1357,6 +1407,7 @@ export default function PhotoManager({ eventId, activeSubTab, onSubTabChange }: 
                                           borderWidth: parseInt(settings[strokeWidthKey] || '0'),
                                           shadowColor: settings[shadowColorKey] || '#000000',
                                           shadowBlur: parseInt(settings[shadowBlurKey] || '0'),
+                                          textAboveBorder: !!settings[`${btnStylePrefix}_text_above_border`],
                                         }}
                                         onChange={(updated) => {
                                           if (updated.color !== undefined) updateSetting(colorKey, updated.color);
@@ -1370,11 +1421,58 @@ export default function PhotoManager({ eventId, activeSubTab, onSubTabChange }: 
                                             updateSetting(shadowBlurKey, updated.shadowBlur.toString());
                                             updateSetting(shadowActiveKey, updated.shadowBlur > 0);
                                           }
+                                          if (updated.textAboveBorder !== undefined) {
+                                            updateSetting(`${btnStylePrefix}_text_above_border`, updated.textAboveBorder);
+                                          }
                                         }}
                                       />
                                     );
                                   })()}
                                 </div>
+
+                                {/* ESTILO DEL ICONO (solo para Barra) */}
+                                {isBarBtnFont && (
+                                  <div className="w-full md:w-32 shrink-0">
+                                    {(() => {
+                                      const iconColorKey = `${btnStylePrefix}_icon_color`;
+                                      const iconStrokeActiveKey = `${btnStylePrefix}_icon_stroke_active`;
+                                      const iconStrokeColorKey = `${btnStylePrefix}_icon_stroke_color`;
+                                      const iconStrokeWidthKey = `${btnStylePrefix}_icon_stroke_width`;
+                                      const iconShadowActiveKey = `${btnStylePrefix}_icon_shadow_active`;
+                                      const iconShadowColorKey = `${btnStylePrefix}_icon_shadow_color`;
+                                      const iconShadowBlurKey = `${btnStylePrefix}_icon_shadow_blur`;
+
+                                      return (
+                                        <StylePickerPopover
+                                          label={`Icono (${isH ? 'Sobre' : 'Normal'})`}
+                                          elementType="text"
+                                          eventColors={eventColors.length > 0 ? eventColors : ['#E07A5F', '#F2CC8F', '#52B788', '#E63946', '#0A0A0A', '#1E1B4B']}
+                                          eventColorImage={eventColorImage}
+                                          styleConfig={{
+                                            color: settings[iconColorKey] || '#374151',
+                                            borderColor: settings[iconStrokeColorKey] || '#000000',
+                                            borderWidth: parseInt(settings[iconStrokeWidthKey] || '0'),
+                                            shadowColor: settings[iconShadowColorKey] || '#000000',
+                                            shadowBlur: parseInt(settings[iconShadowBlurKey] || '0'),
+                                          }}
+                                          onChange={(updated) => {
+                                            if (updated.color !== undefined) updateSetting(iconColorKey, updated.color);
+                                            if (updated.borderColor !== undefined) updateSetting(iconStrokeColorKey, updated.borderColor);
+                                            if (updated.borderWidth !== undefined) {
+                                              updateSetting(iconStrokeWidthKey, updated.borderWidth.toString());
+                                              updateSetting(iconStrokeActiveKey, updated.borderWidth > 0);
+                                            }
+                                            if (updated.shadowColor !== undefined) updateSetting(iconShadowColorKey, updated.shadowColor);
+                                            if (updated.shadowBlur !== undefined) {
+                                              updateSetting(iconShadowBlurKey, updated.shadowBlur.toString());
+                                              updateSetting(iconShadowActiveKey, updated.shadowBlur > 0);
+                                            }
+                                          }}
+                                        />
+                                      );
+                                    })()}
+                                  </div>
+                                )}
                               </div>
                             </div>
                               );

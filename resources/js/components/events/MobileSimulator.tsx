@@ -1867,6 +1867,7 @@ export default function MobileSimulator({
                     const barBtnStrokeActive = settings[`${barBtnPrefix}_stroke_active`] ?? settings.bar_button_stroke_active;
                     const barBtnStrokeColor = settings[`${barBtnPrefix}_stroke_color`] || settings.bar_button_stroke_color || '#000000';
                     const barBtnStrokeWidth = settings[`${barBtnPrefix}_stroke_width`] || settings.bar_button_stroke_width || '1';
+                    const barBtnTextAboveBorder = settings[`${barBtnPrefix}_text_above_border`] ?? settings.bar_button_text_above_border ?? false;
                     const barBtnShadowActive = settings[`${barBtnPrefix}_shadow_active`] ?? settings.bar_button_shadow_active;
                     const barBtnShadowColor = settings[`${barBtnPrefix}_shadow_color`] || settings.bar_button_shadow_color || '#000000';
                     const barBtnShadowBlur = settings[`${barBtnPrefix}_shadow_blur`] || settings.bar_button_shadow_blur || '4';
@@ -1880,9 +1881,29 @@ export default function MobileSimulator({
                         textDecoration: settings.bar_button_text_decoration || undefined,
                         textAlign: (settings.bar_button_text_align as any) || undefined,
                         WebkitTextStroke: barBtnStrokeActive ? `${barBtnStrokeWidth}px ${barBtnStrokeColor}` : undefined,
+                        paintOrder: barBtnTextAboveBorder ? 'stroke fill' : undefined,
                         textShadow: barBtnShadowActive ? `0 0 ${barBtnShadowBlur}px ${barBtnShadowColor}` : undefined,
                     };
-                    const barBtnActiveIconColor = settings[`${barBtnPrefix}_font_color`] || settings.bar_button_font_color || dockIconColor;
+                    const barBtnShowText = settings.bar_button_show_text ?? true;
+                    const barBtnTextPos = settings.bar_button_text_position || 'bottom';
+                    const barBtnActiveIconColor = settings[`${barBtnPrefix}_icon_color`] || settings.bar_button_icon_color || dockIconColor;
+                    const barBtnIconStrokeActive = settings[`${barBtnPrefix}_icon_stroke_active`] ?? settings.bar_button_icon_stroke_active;
+                    const barBtnIconStrokeColor = settings[`${barBtnPrefix}_icon_stroke_color`] || settings.bar_button_icon_stroke_color || '#000000';
+                    const barBtnIconStrokeWidth = settings[`${barBtnPrefix}_icon_stroke_width`] || settings.bar_button_icon_stroke_width || '1';
+                    const barBtnIconShadowActive = settings[`${barBtnPrefix}_icon_shadow_active`] ?? settings.bar_button_icon_shadow_active;
+                    const barBtnIconShadowColor = settings[`${barBtnPrefix}_icon_shadow_color`] || settings.bar_button_icon_shadow_color || '#000000';
+                    const barBtnIconShadowBlur = settings[`${barBtnPrefix}_icon_shadow_blur`] || settings.bar_button_icon_shadow_blur || '4';
+
+                    const barBtnIconFilter = [
+                        barBtnIconStrokeActive ? `drop-shadow(0 0 ${barBtnIconStrokeWidth}px ${barBtnIconStrokeColor})` : '',
+                        barBtnIconShadowActive ? `drop-shadow(0 0 ${barBtnIconShadowBlur}px ${barBtnIconShadowColor})` : '',
+                    ]
+                        .filter(Boolean)
+                        .join(' ') || undefined;
+                    const barBtnIconStyle: React.CSSProperties = {
+                        color: barBtnActiveIconColor,
+                        filter: barBtnIconFilter,
+                    };
                     const hasBarBtnStyle =
                         settings[`${barBtnPrefix}_bg_color`] !== undefined ||
                         settings[`${barBtnPrefix}_gradient_data`] !== undefined ||
@@ -2149,23 +2170,27 @@ export default function MobileSimulator({
                                 {/* Actions Row: 7 columns matching the reference spacing */}
                                 <div className="grid grid-cols-7 items-center w-full">
                                     {/* 1. Galería */}
-                                    <div className="flex flex-col items-center justify-center cursor-pointer transition-transform active:scale-95 select-none">
+                                    <div className={`flex ${barBtnTextPos === 'top' ? 'flex-col-reverse' : 'flex-col'} items-center justify-center cursor-pointer transition-transform active:scale-95 select-none`}>
                                         <div className="w-7 h-7 flex items-center justify-center" style={barBtnStyle}>
-                                            <ImageIcon size={20} style={{ color: barBtnActiveIconColor }} strokeWidth={1.8} />
+                                            <ImageIcon size={20} style={barBtnIconStyle} strokeWidth={1.8} />
                                         </div>
-                                        <span className="text-[7.5px] font-bold tracking-tight mt-0.5" style={barBtnLabelStyle}>
-                                            Galería
-                                        </span>
+                                        {barBtnShowText && (
+                                            <span className={`text-[7.5px] font-bold tracking-tight ${barBtnTextPos === 'top' ? 'mb-0.5' : 'mt-0.5'}`} style={barBtnLabelStyle}>
+                                                Galería
+                                            </span>
+                                        )}
                                     </div>
 
                                     {/* 2. Cambio de cámara (SwitchCamera) */}
-                                    <div className="flex flex-col items-center justify-center cursor-pointer transition-transform active:scale-95 select-none translate-x-2">
+                                    <div className={`flex ${barBtnTextPos === 'top' ? 'flex-col-reverse' : 'flex-col'} items-center justify-center cursor-pointer transition-transform active:scale-95 select-none translate-x-2`}>
                                         <div className="w-7 h-7 flex items-center justify-center" style={barBtnStyle}>
-                                            <SwitchCamera size={20} style={{ color: barBtnActiveIconColor }} strokeWidth={1.8} />
+                                            <SwitchCamera size={20} style={barBtnIconStyle} strokeWidth={1.8} />
                                         </div>
-                                        <span className="text-[7.5px] font-bold tracking-tight mt-0.5" style={barBtnLabelStyle}>
-                                            Girar
-                                        </span>
+                                        {barBtnShowText && (
+                                            <span className={`text-[7.5px] font-bold tracking-tight ${barBtnTextPos === 'top' ? 'mb-0.5' : 'mt-0.5'}`} style={barBtnLabelStyle}>
+                                                Girar
+                                            </span>
+                                        )}
                                     </div>
 
                                     {/* 3. Espacio (deja respirar la curva izquierda) */}
@@ -2178,23 +2203,27 @@ export default function MobileSimulator({
                                     <div className="pointer-events-none" />
 
                                     {/* 6. Flash */}
-                                    <div className="flex flex-col items-center justify-center cursor-pointer transition-transform active:scale-95 select-none -translate-x-2">
+                                    <div className={`flex ${barBtnTextPos === 'top' ? 'flex-col-reverse' : 'flex-col'} items-center justify-center cursor-pointer transition-transform active:scale-95 select-none -translate-x-2`}>
                                         <div className="w-7 h-7 flex items-center justify-center" style={barBtnStyle}>
-                                            <Zap size={20} style={{ color: barBtnActiveIconColor }} strokeWidth={1.8} />
+                                            <Zap size={20} style={barBtnIconStyle} strokeWidth={1.8} />
                                         </div>
-                                        <span className="text-[7.5px] font-bold tracking-tight mt-0.5" style={barBtnLabelStyle}>
-                                            Flash
-                                        </span>
+                                        {barBtnShowText && (
+                                            <span className={`text-[7.5px] font-bold tracking-tight ${barBtnTextPos === 'top' ? 'mb-0.5' : 'mt-0.5'}`} style={barBtnLabelStyle}>
+                                                Flash
+                                            </span>
+                                        )}
                                     </div>
 
                                     {/* 7. Zoom */}
-                                    <div className="flex flex-col items-center justify-center cursor-pointer transition-transform active:scale-95 select-none">
+                                    <div className={`flex ${barBtnTextPos === 'top' ? 'flex-col-reverse' : 'flex-col'} items-center justify-center cursor-pointer transition-transform active:scale-95 select-none`}>
                                         <div className="w-7 h-7 flex items-center justify-center" style={barBtnStyle}>
-                                            <ZoomIn size={20} style={{ color: barBtnActiveIconColor }} strokeWidth={1.8} />
+                                            <ZoomIn size={20} style={barBtnIconStyle} strokeWidth={1.8} />
                                         </div>
-                                        <span className="text-[7.5px] font-bold tracking-tight mt-0.5" style={barBtnLabelStyle}>
-                                            Zoom
-                                        </span>
+                                        {barBtnShowText && (
+                                            <span className={`text-[7.5px] font-bold tracking-tight ${barBtnTextPos === 'top' ? 'mb-0.5' : 'mt-0.5'}`} style={barBtnLabelStyle}>
+                                                Zoom
+                                            </span>
+                                        )}
                                     </div>
                                 </div>
                             </div>
