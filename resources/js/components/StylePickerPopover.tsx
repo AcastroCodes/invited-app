@@ -85,6 +85,125 @@ const NumberInput: React.FC<NumberInputProps> = ({
   );
 };
 
+interface OpacitySliderProps {
+  label: string;
+  value: number;
+  onChange: (val: number) => void;
+}
+
+const OpacitySlider: React.FC<OpacitySliderProps> = ({ label, value, onChange }) => (
+  <div>
+    <div className="flex items-center justify-between mb-1">
+      <label className="block text-[10px] font-bold opacity-70">{label}</label>
+      <span className="text-[10px] font-extrabold" style={{ color: 'var(--primary-accent)' }}>
+        {value}%
+      </span>
+    </div>
+    <div
+      className="flex items-center h-6.5 px-2 rounded-md border"
+      style={{
+        backgroundColor: 'var(--bg-app)',
+        borderColor: 'var(--border-color)',
+      }}
+    >
+      <input
+        type="range"
+        min={0}
+        max={100}
+        step={1}
+        value={value}
+        onChange={(e) => onChange(parseInt(e.target.value, 10) || 0)}
+        className="w-full h-1.5 rounded-lg cursor-pointer accent-[var(--primary-accent)]"
+        title={`Opacidad: ${value}%`}
+      />
+    </div>
+  </div>
+);
+
+const parseSolidRgba = (colorStr?: string): { r: number; g: number; b: number; a: number } | null => {
+  if (!colorStr || typeof colorStr !== 'string') return null;
+  const trimmed = colorStr.trim();
+  if (trimmed === 'transparent' || trimmed.includes('gradient')) return null;
+
+  let resolved = trimmed;
+  if (resolved.startsWith('var(') && typeof window !== 'undefined') {
+    const varName = resolved.replace(/var\((--[^,\s)]+).*/, '$1');
+    const computed = getComputedStyle(document.documentElement).getPropertyValue(varName).trim();
+    if (computed) resolved = computed;
+  }
+
+  if (resolved.startsWith('#')) {
+    let hex = resolved.slice(1);
+    if (hex.length === 3 || hex.length === 4) {
+      hex = hex.split('').map((c) => c + c).join('');
+    }
+    if (hex.length >= 6) {
+      const r = parseInt(hex.slice(0, 2), 16) || 0;
+      const g = parseInt(hex.slice(2, 4), 16) || 0;
+      const b = parseInt(hex.slice(4, 6), 16) || 0;
+      const a = hex.length >= 8 ? (parseInt(hex.slice(6, 8), 16) ?? 255) / 255 : 1;
+      return { r, g, b, a };
+    }
+  }
+
+  const rgbMatch = resolved.match(/rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)(?:\s*,\s*([\d.]+))?\s*\)/i);
+  if (rgbMatch) {
+    return {
+      r: Math.max(0, Math.min(255, parseInt(rgbMatch[1], 10) || 0)),
+      g: Math.max(0, Math.min(255, parseInt(rgbMatch[2], 10) || 0)),
+      b: Math.max(0, Math.min(255, parseInt(rgbMatch[3], 10) || 0)),
+      a: rgbMatch[4] !== undefined ? Math.max(0, Math.min(1, parseFloat(rgbMatch[4]))) : 1,
+    };
+  }
+  return null;
+};
+
+const formatRgbaWithAlpha = (r: number, g: number, b: number, alphaPercent: number): string => {
+  const clamped = Math.max(0, Math.min(100, alphaPercent));
+  if (clamped >= 100) {
+    const toHex = (n: number) => n.toString(16).padStart(2, '0').toUpperCase();
+    return `#${toHex(r)}${toHex(g)}${toHex(b)}`;
+  }
+  const alpha = Number((clamped / 100).toFixed(2));
+  return `rgba(${r}, ${g}, ${b}, ${alpha})`;
+};
+
+const getColorAlphaPercent = (colorStr?: string): number => {
+  if (!colorStr || typeof colorStr !== 'string') return 100;
+  const trimmed = colorStr.trim();
+  if (trimmed === 'transparent') return 0;
+  if (trimmed.includes('gradient')) {
+    const firstStop = trimmed.match(/(#[a-fA-F0-9]{3,8}|rgba?\([^)]+\))/);
+    if (firstStop) {
+      const parsed = parseSolidRgba(firstStop[1]);
+      if (parsed) return Math.round(parsed.a * 100);
+    }
+    return 100;
+  }
+  const parsed = parseSolidRgba(trimmed);
+  return parsed ? Math.round(parsed.a * 100) : 100;
+};
+
+const applyAlphaToColorValue = (
+  colorStr: string | undefined,
+  alphaPercent: number,
+  fallbackSolid: string
+): string => {
+  const clamped = Math.max(0, Math.min(100, alphaPercent));
+  const target = !colorStr || colorStr === 'transparent' ? fallbackSolid : colorStr.trim();
+
+  if (target.includes('gradient')) {
+    return target.replace(/(#[a-fA-F0-9]{3,8}|rgba?\([^)]+\))/g, (token) => {
+      const parsed = parseSolidRgba(token);
+      if (!parsed) return token;
+      return formatRgbaWithAlpha(parsed.r, parsed.g, parsed.b, clamped);
+    });
+  }
+
+  const parsed = parseSolidRgba(target) || parseSolidRgba(fallbackSolid) || { r: 33, g: 33, b: 33, a: 1 };
+  return formatRgbaWithAlpha(parsed.r, parsed.g, parsed.b, clamped);
+};
+
 interface StylePickerPopoverProps {
   styleConfig: ElementStyleConfig;
   onChange: (updated: Partial<ElementStyleConfig>) => void;
@@ -199,6 +318,14 @@ export const StylePickerPopover: React.FC<StylePickerPopoverProps> = ({
   const shadowOffsetY = safeConfig.shadowOffsetY ?? 0;
   const textAboveBorder = !!safeConfig.textAboveBorder;
 
+  // Recordar el último color no transparente para poder restaurarlo al subir el slider desde 0%
+  const lastNonTransparentBgRef = useRef<string>('#212121');
+  useEffect(() => {
+    if (backgroundColor && backgroundColor !== 'transparent') {
+      lastNonTransparentBgRef.current = backgroundColor;
+    }
+  }, [backgroundColor]);
+
   // Compute CSS box-shadow string for preview
   const shadowCss = (shadowBlur || shadowOffsetX || shadowOffsetY)
     ? `${shadowOffsetX}px ${shadowOffsetY}px ${shadowBlur}px ${shadowColor}`
@@ -208,7 +335,7 @@ export const StylePickerPopover: React.FC<StylePickerPopoverProps> = ({
     if (isOpen && triggerRef.current) {
       const rect = triggerRef.current.getBoundingClientRect();
       const popoverWidth = 280;
-      const popoverHeight = 440;
+      const popoverHeight = 485;
       const screenW = window.innerWidth;
       const screenH = window.innerHeight;
 
@@ -367,7 +494,17 @@ export const StylePickerPopover: React.FC<StylePickerPopoverProps> = ({
 
             {/* Preview Box dentro del Modal con Botón de Guardar al lado derecho */}
             <div className="my-2 flex items-center gap-1.5">
-              <div className="flex-1 p-2 rounded-md flex items-center justify-center border border-dashed relative overflow-hidden" style={{ backgroundColor: 'var(--bg-app)', borderColor: 'var(--border-color)' }}>
+              <div
+                className="flex-1 p-2 rounded-md flex items-center justify-center border border-dashed relative overflow-hidden"
+                style={{
+                  backgroundColor: 'var(--bg-app)',
+                  borderColor: 'var(--border-color)',
+                  backgroundImage:
+                    'linear-gradient(45deg, rgba(128,128,128,0.12) 25%, transparent 25%), linear-gradient(-45deg, rgba(128,128,128,0.12) 25%, transparent 25%), linear-gradient(45deg, transparent 75%, rgba(128,128,128,0.12) 75%), linear-gradient(-45deg, transparent 75%, rgba(128,128,128,0.12) 75%)',
+                  backgroundSize: '10px 10px',
+                  backgroundPosition: '0 0, 0 5px, 5px -5px, -5px 0',
+                }}
+              >
                 {(() => {
                   const hasBackground = backgroundColor && backgroundColor !== 'transparent';
                   const hasBorder = borderWidth > 0 && borderStyle !== 'none';
@@ -505,6 +642,13 @@ export const StylePickerPopover: React.FC<StylePickerPopoverProps> = ({
                       eventColors={eventColors}
                       eventColorImage={eventColorImage}
                     />
+
+                    {/* Transparencia del texto */}
+                    <OpacitySlider
+                      label="Transparencia de Texto"
+                      value={getColorAlphaPercent(color)}
+                      onChange={(alpha) => onChange({ color: applyAlphaToColorValue(color, alpha, '#212121') })}
+                    />
                   </div>
                 ) : (
                   <div className="space-y-2.5">
@@ -518,6 +662,21 @@ export const StylePickerPopover: React.FC<StylePickerPopoverProps> = ({
                         eventColorImage={eventColorImage}
                       />
                     </div>
+
+                    {/* Transparencia de Fondo */}
+                    <OpacitySlider
+                      label="Transparencia de Fondo"
+                      value={getColorAlphaPercent(backgroundColor)}
+                      onChange={(alpha) =>
+                        onChange({
+                          backgroundColor: applyAlphaToColorValue(
+                            backgroundColor,
+                            alpha,
+                            lastNonTransparentBgRef.current
+                          ),
+                        })
+                      }
+                    />
 
                     {/* Transparencia rápida abajo */}
                     <div className="flex items-center justify-between p-2 rounded-lg border" style={{ backgroundColor: 'var(--bg-app)', borderColor: 'var(--border-color)' }}>
@@ -607,6 +766,13 @@ export const StylePickerPopover: React.FC<StylePickerPopoverProps> = ({
                     />
                   </div>
                 </div>
+
+                {/* Transparencia de Borde */}
+                <OpacitySlider
+                  label="Transparencia de Borde"
+                  value={getColorAlphaPercent(borderColor)}
+                  onChange={(alpha) => onChange({ borderColor: applyAlphaToColorValue(borderColor, alpha, '#E07A5F') })}
+                />
               </div>
             )}
 
@@ -657,6 +823,13 @@ export const StylePickerPopover: React.FC<StylePickerPopoverProps> = ({
                     />
                   </div>
                 </div>
+
+                {/* Transparencia de Sombra */}
+                <OpacitySlider
+                  label="Transparencia de Sombra"
+                  value={getColorAlphaPercent(shadowColor)}
+                  onChange={(alpha) => onChange({ shadowColor: applyAlphaToColorValue(shadowColor, alpha, '#212121') })}
+                />
               </div>
             )}
 

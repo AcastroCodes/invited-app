@@ -92,6 +92,39 @@ export default function MobileSimulator({
         settings.qr_input_font_family,
     ]);
 
+    /** Applies an external opacity percentage (0-100) and optional multiplier on top of any CSS color, preserving existing alpha on rgba/#RRGGBBAA. */
+    const applyColorOpacity = (rawColor: string, opacityPercent: number | string = 100, multiplier = 1): string => {
+        if (!rawColor || rawColor === 'transparent') return 'transparent';
+        const op = Math.max(0, Math.min(100, parseFloat(String(opacityPercent)) || 0)) / 100;
+        const trimmed = rawColor.trim();
+        if (trimmed.startsWith('#')) {
+            let hex = trimmed.slice(1);
+            if (hex.length === 3 || hex.length === 4) {
+                hex = hex.split('').map((c) => c + c).join('');
+            }
+            if (hex.length >= 6) {
+                const r = parseInt(hex.slice(0, 2), 16) || 0;
+                const g = parseInt(hex.slice(2, 4), 16) || 0;
+                const b = parseInt(hex.slice(4, 6), 16) || 0;
+                const baseAlpha = hex.length >= 8 ? (parseInt(hex.slice(6, 8), 16) ?? 255) / 255 : 1;
+                const finalAlpha = Number(Math.max(0, Math.min(1, baseAlpha * op * multiplier)).toFixed(3));
+                return finalAlpha < 1 ? `rgba(${r}, ${g}, ${b}, ${finalAlpha})` : `#${hex.slice(0, 6)}`;
+            }
+            return trimmed;
+        }
+        const rgbMatch = trimmed.match(/^rgba?\(\s*([\d.]+)\s*,\s*([\d.]+)\s*,\s*([\d.]+)(?:\s*,\s*([\d.]+))?\s*\)$/i);
+        if (rgbMatch) {
+            const baseAlpha = rgbMatch[4] !== undefined ? parseFloat(rgbMatch[4]) : 1;
+            const finalAlpha = Number(Math.max(0, Math.min(1, baseAlpha * op * multiplier)).toFixed(3));
+            return `rgba(${rgbMatch[1]}, ${rgbMatch[2]}, ${rgbMatch[3]}, ${finalAlpha})`;
+        }
+        if (trimmed.startsWith('var(')) {
+            const pct = Math.round(op * multiplier * 100);
+            return pct < 100 ? `color-mix(in srgb, ${trimmed} ${pct}%, transparent)` : trimmed;
+        }
+        return trimmed;
+    };
+
     const defaultButtonStyles = (hover?: boolean, type?: string): React.CSSProperties => {
         const isHover = hover || previewButtonState === "hover";
         const prefix = isHover ? "button_hover" : "button";
@@ -108,27 +141,7 @@ export default function MobileSimulator({
         let backgroundImage: string | undefined = undefined;
 
         if (bgType === "color") {
-            const op = Math.max(0, Math.min(100, parseInt(String(bgOpacity)) || 0)) / 100;
-            if (rawBgColor.startsWith('#')) {
-                let hex = rawBgColor.slice(1);
-                if (hex.length === 3) hex = hex.split('').map((c: string) => c + c).join('');
-                if (hex.length >= 6) {
-                    const r = parseInt(hex.slice(0, 2), 16) || 0;
-                    const g = parseInt(hex.slice(2, 4), 16) || 0;
-                    const b = parseInt(hex.slice(4, 6), 16) || 0;
-                    background = op < 1 ? `rgba(${r}, ${g}, ${b}, ${op})` : `#${hex.slice(0, 6)}`;
-                } else {
-                    background = rawBgColor;
-                }
-            } else if (rawBgColor.startsWith('rgb(')) {
-                background = rawBgColor.replace('rgb(', 'rgba(').replace(')', `, ${op})`);
-            } else if (rawBgColor.startsWith('rgba(')) {
-                background = rawBgColor.replace(/rgba\(([^,]+),([^,]+),([^,]+),[^)]+\)/, `rgba($1,$2,$3, ${op})`);
-            } else if (rawBgColor.startsWith('var(')) {
-                background = op < 1 ? `color-mix(in srgb, ${rawBgColor} ${Math.round(op * 100)}%, transparent)` : rawBgColor;
-            } else {
-                background = rawBgColor;
-            }
+            background = applyColorOpacity(rawBgColor, bgOpacity);
         } else if (bgType === "gradient") {
             background = 'transparent';
             const gradData = settings[`${prefix}_gradient_data`] || (isHover ? settings.button_gradient_data : undefined);
@@ -197,11 +210,9 @@ export default function MobileSimulator({
         let backgroundImage = "none";
 
         if (bgType === "color") {
-            const opacityHex = Math.round((parseInt(bgOpacity) || 0) * 2.55).toString(16).padStart(2, "0");
-            background = `${bgColor}${opacityHex}`;
+            background = applyColorOpacity(bgColor, bgOpacity);
         } else if (bgType === "gradient") {
-            const opacityHex = Math.round((parseInt(bgOpacity) || 0) * 2.55).toString(16).padStart(2, "0");
-            background = `${bgColor}${opacityHex}`;
+            background = applyColorOpacity(bgColor, bgOpacity);
             const gradientData = settings.screen_gradient_data;
             if (gradientData) {
                 backgroundImage = activeGenerateGradient(gradientData);
@@ -259,19 +270,7 @@ export default function MobileSimulator({
         let innerBackgroundImage = "none";
 
         if (bgType === "color") {
-            const op = (parseInt(String(bgOpacity)) || 0) / 100;
-            if (bgColor.startsWith('#')) {
-                const r = parseInt(bgColor.slice(1, 3) || '00', 16);
-                const g = parseInt(bgColor.slice(3, 5) || '00', 16);
-                const b = parseInt(bgColor.slice(5, 7) || '00', 16);
-                innerBackground = `rgba(${r}, ${g}, ${b}, ${isGlass ? 0.4 * op : op})`;
-            } else if (bgColor.startsWith('rgb(')) {
-                innerBackground = bgColor.replace('rgb(', 'rgba(').replace(')', `, ${isGlass ? 0.4 * op : op})`);
-            } else if (bgColor.startsWith('rgba(')) {
-                innerBackground = bgColor;
-            } else {
-                innerBackground = bgColor;
-            }
+            innerBackground = applyColorOpacity(bgColor, bgOpacity, isGlass ? 0.4 : 1);
         } else if (bgType === "gradient") {
             const gradData = settings.welcome_card_gradient_data || settings.container_gradient_data;
             if (gradData) {
@@ -330,8 +329,7 @@ export default function MobileSimulator({
         let innerBackgroundImage = "none";
 
         if (bgType === "color") {
-            const opacityHex = Math.round((parseInt(bgOpacity) || 0) * 2.55).toString(16).padStart(2, "0");
-            innerBackground = `${bgColor}${opacityHex}`;
+            innerBackground = applyColorOpacity(bgColor, bgOpacity);
         } else if (bgType === "gradient") {
             if (settings.bar_gradient_data) {
                 innerBackgroundImage = activeGenerateGradient(settings.bar_gradient_data);
@@ -595,6 +593,30 @@ export default function MobileSimulator({
     const dockEncodedMask = `url("data:image/svg+xml;charset=utf-8,${encodeURIComponent(dockMaskSvg)}")`;
 
 
+    const useScreenMedia = settings.welcome_screen_use_media ?? settings.screen_use_media ?? true;
+    const rawScreenMediaUrl = useScreenMedia ? (settings.screen_image_url || settings.welcome_screen_image_url || '') : '';
+    const screenMediaUrl = rawScreenMediaUrl
+        ? (String(rawScreenMediaUrl).startsWith('data:') || String(rawScreenMediaUrl).startsWith('http') || String(rawScreenMediaUrl).startsWith('/')
+            ? rawScreenMediaUrl
+            : `/storage/${rawScreenMediaUrl}`)
+        : '';
+    const screenMediaType = settings.screen_bg_type || settings.welcome_screen_bg_type || 'color';
+    const isScreenVideo = !!screenMediaUrl && (
+        screenMediaType === 'video' ||
+        String(screenMediaUrl).startsWith('data:video') ||
+        /\.(mp4|webm|ogg|mov)$/i.test(String(screenMediaUrl))
+    );
+    const isScreenImage = !!screenMediaUrl && !isScreenVideo;
+    const screenVideoRotate = !!(settings.screen_video_rotate ?? settings.welcome_screen_video_rotate);
+    const isScreenGlass = settings.screen_glass_enabled ?? settings.welcome_screen_glass_enabled ?? false;
+    const screenBgColor = settings.screen_bg_color || settings.welcome_screen_bg_color || "#0a0a0a";
+    const screenBgOpacity = settings.screen_bg_opacity ?? settings.welcome_screen_bg_opacity ?? 100;
+    const isScreenMediaView = ["welcome", "gps", "registro", "gallery"].includes(previewView);
+
+    const screenOverlayBg = !isScreenGlass
+        ? 'transparent'
+        : applyColorOpacity(screenBgColor, screenBgOpacity, 0.5);
+
     return (
         <div className="w-full h-full relative flex flex-col overflow-hidden bg-black rounded-[10px]">
             {/* cFondo_App — static background */}
@@ -603,25 +625,26 @@ export default function MobileSimulator({
                 style={{ backgroundImage: "url('/images/global-bg-vertical.jpg')" }}
             />
 
-            {/* cFondo_Imagen — background image if screen_image_url exists and bgType is image or transparent */}
-            {(settings.welcome_screen_use_media ?? settings.screen_use_media ?? true) && settings.screen_image_url && (settings.screen_bg_type === 'image' || settings.screen_bg_color === 'transparent') && settings.screen_bg_type !== 'video' && ["welcome", "gps", "registro", "gallery"].includes(previewView) && (
+            {/* cFondo_Imagen — background image if screen_image_url exists */}
+            {isScreenImage && isScreenMediaView && (
                 <div
                     className="absolute inset-0 z-[1] bg-cover bg-center transition-opacity duration-300"
-                    style={{ backgroundImage: `url(${settings.screen_image_url})` }}
+                    style={{ backgroundImage: `url(${screenMediaUrl})` }}
                 />
             )}
 
-            {/* cFondo_Video — background video if screen_bg_type is video or screen_bg_color is transparent and video loaded */}
-            {(settings.welcome_screen_use_media ?? settings.screen_use_media ?? true) && (settings.screen_bg_type === 'video' || (settings.screen_bg_color === 'transparent' && settings.screen_bg_type === 'video')) && settings.screen_image_url && ["welcome", "gps", "registro", "gallery"].includes(previewView) && (
+            {/* cFondo_Video — background video if screen media is video */}
+            {isScreenVideo && isScreenMediaView && (
                 <div className="absolute inset-0 z-[1] w-full h-full overflow-hidden flex items-center justify-center bg-black">
                     <video
-                        src={settings.screen_image_url}
+                        key={screenMediaUrl}
+                        src={screenMediaUrl}
                         autoPlay
                         loop
                         muted
                         playsInline
                         className={`object-cover transition-transform duration-300 ${
-                            settings.screen_video_rotate
+                            screenVideoRotate
                                 ? 'w-[520px] h-[260px] max-w-none max-h-none rotate-90 scale-[2.2]'
                                 : 'w-full h-full'
                         }`}
@@ -630,26 +653,16 @@ export default function MobileSimulator({
             )}
 
             {/* Capa de tinte / color y desenfoque glass sobre el FONDO (screen) de pantalla */}
-            {(settings.welcome_screen_use_media ?? settings.screen_use_media ?? true) && settings.screen_image_url && ["welcome", "gps", "registro", "gallery"].includes(previewView) && (
+            {(isScreenImage || isScreenVideo) && isScreenMediaView && isScreenGlass && (
                 <div
-                    className={`absolute inset-0 w-full h-full z-[1] pointer-events-none transition-all ${
-                        (settings.screen_glass_enabled ?? true) ? 'backdrop-blur-md' : ''
-                    }`}
-                    style={{
-                        backgroundColor: (() => {
-                            const bgColor = settings.screen_bg_color || "#0a0a0a";
-                            const bgOpacity = settings.screen_bg_opacity ?? 100;
-                            if (bgColor === 'transparent') return 'transparent';
-                            const opacityHex = Math.round((parseInt(bgOpacity) || 0) * 2.55).toString(16).padStart(2, "0");
-                            return `${bgColor}${opacityHex}`;
-                        })()
-                    }}
+                    className="absolute inset-0 w-full h-full z-[1] pointer-events-none transition-all backdrop-blur-md"
+                    style={{ backgroundColor: screenOverlayBg }}
                 />
             )}
 
-            {/* cFondo_Evento — event branding background (used for welcome and gallery when not transparent/image/video) */}
+            {/* cFondo_Evento — event branding background (used when no image/video media is active) */}
             <div
-                className={`absolute inset-0 z-[1] transition-opacity duration-[800ms] ease-in-out ${["welcome", "gps", "registro", "gallery"].includes(previewView) && settings.screen_bg_type !== 'video' && (!settings.screen_image_url || settings.screen_bg_color !== 'transparent') ? "opacity-100" : "opacity-0"}`}
+                className={`absolute inset-0 z-[1] transition-opacity duration-[800ms] ease-in-out ${isScreenMediaView && !isScreenVideo && !isScreenImage ? "opacity-100" : "opacity-0"}`}
                 style={brandingStyles}
             />
 
@@ -707,19 +720,7 @@ export default function MobileSimulator({
 
                     const cardEffectiveBgColor = cardBgType === 'gradient' && cardGradient
                         ? undefined
-                        : (() => {
-                            const effectiveOpacity = cardImg && cardOpacity > 0.8 ? 0.35 : cardOpacity;
-                            if (cardBgColor.startsWith('#')) {
-                                const r = parseInt(cardBgColor.slice(1, 3) || '00', 16);
-                                const g = parseInt(cardBgColor.slice(3, 5) || '00', 16);
-                                const b = parseInt(cardBgColor.slice(5, 7) || '00', 16);
-                                return `rgba(${r}, ${g}, ${b}, ${isGlass ? 0.4 * effectiveOpacity : effectiveOpacity})`;
-                            }
-                            if (cardBgColor.startsWith('rgb(')) {
-                                return cardBgColor.replace('rgb(', 'rgba(').replace(')', `, ${isGlass ? 0.4 * effectiveOpacity : effectiveOpacity})`);
-                            }
-                            return isGlass ? `rgba(0, 0, 0, ${0.4 * effectiveOpacity})` : cardBgColor;
-                        })();
+                        : applyColorOpacity(cardBgColor, (cardImg && cardOpacity > 0.8 ? 0.35 : cardOpacity) * 100, isGlass ? 0.4 : 1);
                     const cardEffectiveBgImage = cardBgType === 'gradient' && cardGradient ? cardGradient : undefined;
 
                     return (
@@ -1003,22 +1004,11 @@ export default function MobileSimulator({
                                                     <div
                                                         className="absolute inset-0 w-full h-full z-[1] pointer-events-none"
                                                         style={{
-                                                            backgroundColor: (() => {
-                                                                const bgColor = settings.welcome_card_bg_color || settings.container_bg_color || "#0f172a";
-                                                                const bgOpacity = settings.welcome_card_bg_opacity ?? settings.container_bg_opacity ?? 75;
-                                                                const isGlass = settings.welcome_card_glass_enabled ?? settings.container_glass_enabled ?? true;
-                                                                const op = (parseInt(String(bgOpacity)) || 0) / 100;
-                                                                if (bgColor.startsWith('#')) {
-                                                                    const r = parseInt(bgColor.slice(1, 3) || '00', 16);
-                                                                    const g = parseInt(bgColor.slice(3, 5) || '00', 16);
-                                                                    const b = parseInt(bgColor.slice(5, 7) || '00', 16);
-                                                                    return `rgba(${r}, ${g}, ${b}, ${isGlass ? 0.4 * op : op})`;
-                                                                }
-                                                                if (bgColor.startsWith('rgb(')) {
-                                                                    return bgColor.replace('rgb(', 'rgba(').replace(')', `, ${isGlass ? 0.4 * op : op})`);
-                                                                }
-                                                                return bgColor;
-                                                            })(),
+                                                            backgroundColor: applyColorOpacity(
+                                                                settings.welcome_card_bg_color || settings.container_bg_color || "#0f172a",
+                                                                settings.welcome_card_bg_opacity ?? settings.container_bg_opacity ?? 75,
+                                                                (settings.welcome_card_glass_enabled ?? settings.container_glass_enabled ?? true) ? 0.4 : 1
+                                                            ),
                                                             backdropFilter: (settings.welcome_card_glass_enabled ?? settings.container_glass_enabled ?? true) ? 'blur(12px)' : undefined,
                                                             WebkitBackdropFilter: (settings.welcome_card_glass_enabled ?? settings.container_glass_enabled ?? true) ? 'blur(12px)' : undefined,
                                                         }}
@@ -1159,22 +1149,11 @@ export default function MobileSimulator({
                                                     <div
                                                         className="absolute inset-0 w-full h-full z-[1] pointer-events-none"
                                                         style={{
-                                                            backgroundColor: (() => {
-                                                                const bgColor = settings.welcome_card_bg_color || settings.container_bg_color || "#0f172a";
-                                                                const bgOpacity = settings.welcome_card_bg_opacity ?? settings.container_bg_opacity ?? 75;
-                                                                const isGlass = settings.welcome_card_glass_enabled ?? settings.container_glass_enabled ?? true;
-                                                                const op = (parseInt(String(bgOpacity)) || 0) / 100;
-                                                                if (bgColor.startsWith('#')) {
-                                                                    const r = parseInt(bgColor.slice(1, 3) || '00', 16);
-                                                                    const g = parseInt(bgColor.slice(3, 5) || '00', 16);
-                                                                    const b = parseInt(bgColor.slice(5, 7) || '00', 16);
-                                                                    return `rgba(${r}, ${g}, ${b}, ${isGlass ? 0.4 * op : op})`;
-                                                                }
-                                                                if (bgColor.startsWith('rgb(')) {
-                                                                    return bgColor.replace('rgb(', 'rgba(').replace(')', `, ${isGlass ? 0.4 * op : op})`);
-                                                                }
-                                                                return bgColor;
-                                                            })(),
+                                                            backgroundColor: applyColorOpacity(
+                                                                settings.welcome_card_bg_color || settings.container_bg_color || "#0f172a",
+                                                                settings.welcome_card_bg_opacity ?? settings.container_bg_opacity ?? 75,
+                                                                (settings.welcome_card_glass_enabled ?? settings.container_glass_enabled ?? true) ? 0.4 : 1
+                                                            ),
                                                             backdropFilter: (settings.welcome_card_glass_enabled ?? settings.container_glass_enabled ?? true) ? 'blur(12px)' : undefined,
                                                             WebkitBackdropFilter: (settings.welcome_card_glass_enabled ?? settings.container_glass_enabled ?? true) ? 'blur(12px)' : undefined,
                                                         }}
@@ -1311,22 +1290,11 @@ export default function MobileSimulator({
                                                     <div
                                                         className="absolute inset-0 w-full h-full z-[1] pointer-events-none"
                                                         style={{
-                                                            backgroundColor: (() => {
-                                                                const bgColor = settings.welcome_card_bg_color || settings.container_bg_color || "#0f172a";
-                                                                const bgOpacity = settings.welcome_card_bg_opacity ?? settings.container_bg_opacity ?? 75;
-                                                                const isGlass = settings.welcome_card_glass_enabled ?? settings.container_glass_enabled ?? true;
-                                                                const op = (parseInt(String(bgOpacity)) || 0) / 100;
-                                                                if (bgColor.startsWith('#')) {
-                                                                    const r = parseInt(bgColor.slice(1, 3) || '00', 16);
-                                                                    const g = parseInt(bgColor.slice(3, 5) || '00', 16);
-                                                                    const b = parseInt(bgColor.slice(5, 7) || '00', 16);
-                                                                    return `rgba(${r}, ${g}, ${b}, ${isGlass ? 0.4 * op : op})`;
-                                                                }
-                                                                if (bgColor.startsWith('rgb(')) {
-                                                                    return bgColor.replace('rgb(', 'rgba(').replace(')', `, ${isGlass ? 0.4 * op : op})`);
-                                                                }
-                                                                return bgColor;
-                                                            })(),
+                                                            backgroundColor: applyColorOpacity(
+                                                                settings.welcome_card_bg_color || settings.container_bg_color || "#0f172a",
+                                                                settings.welcome_card_bg_opacity ?? settings.container_bg_opacity ?? 75,
+                                                                (settings.welcome_card_glass_enabled ?? settings.container_glass_enabled ?? true) ? 0.4 : 1
+                                                            ),
                                                             backdropFilter: (settings.welcome_card_glass_enabled ?? settings.container_glass_enabled ?? true) ? 'blur(12px)' : undefined,
                                                             WebkitBackdropFilter: (settings.welcome_card_glass_enabled ?? settings.container_glass_enabled ?? true) ? 'blur(12px)' : undefined,
                                                         }}
@@ -1572,18 +1540,7 @@ export default function MobileSimulator({
                                 const qrCardGlass = settings.precarga_card_glass_enabled ?? settings.welcome_card_glass_enabled ?? settings.container_glass_enabled ?? true;
                                 const qrCardBorderColor = settings.precarga_card_border_color || settings.welcome_card_border_color || settings.container_border_color || 'rgba(255, 255, 255, 0.25)';
 
-                                const resolvedBgColor = (() => {
-                                    if (cardBgColor.startsWith('#')) {
-                                        const r = parseInt(cardBgColor.slice(1, 3) || '0f', 16);
-                                        const g = parseInt(cardBgColor.slice(3, 5) || '17', 16);
-                                        const b = parseInt(cardBgColor.slice(5, 7) || '2a', 16);
-                                        return `rgba(${r}, ${g}, ${b}, ${opacityVal})`;
-                                    }
-                                    if (cardBgColor.startsWith('rgb(')) {
-                                        return cardBgColor.replace('rgb(', 'rgba(').replace(')', `, ${opacityVal})`);
-                                    }
-                                    return cardBgColor;
-                                })();
+                                const resolvedBgColor = applyColorOpacity(cardBgColor, opacityVal * 100);
 
                                 const qrMaskSvg = `
                                     <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" preserveAspectRatio="none">
@@ -1828,6 +1785,147 @@ export default function MobileSimulator({
                 {previewView === "camera" && (() => {
                     const eventCfg = getLogoConfig('event', 'camera');
                     const partnerCfg = getLogoConfig('partner', 'camera');
+
+                    const barUseMedia = settings.bar_use_media ?? true;
+                    const rawBarImg = barUseMedia ? (settings.bar_image_url || '') : '';
+                    const barMediaUrl = rawBarImg
+                        ? (String(rawBarImg).startsWith('data:') || String(rawBarImg).startsWith('http') || String(rawBarImg).startsWith('/')
+                            ? rawBarImg
+                            : `/storage/${rawBarImg}`)
+                        : '';
+                    const barBgType = settings.bar_bg_type || 'color';
+                    const isBarVideo = !!barMediaUrl && (barBgType === 'video' || String(barMediaUrl).startsWith('data:video') || /\.(mp4|webm|ogg|mov)$/i.test(String(barMediaUrl)));
+                    const isBarImage = !!barMediaUrl && !isBarVideo;
+                    const barVideoRotate = !!settings.bar_video_rotate;
+                    const barIsGlass = settings.bar_glass_enabled ?? false;
+                    const barBgColor = settings.bar_bg_color || '#ffffff';
+                    const barBgOpacity = settings.bar_bg_opacity ?? 100;
+                    const barBorderRadius = settings.bar_border_radius ?? 8;
+                    const barBorderWidth = settings.bar_border_width ?? 0;
+                    const barBorderStyle = settings.bar_border_style || 'solid';
+                    const barBorderColor = settings.bar_border_color || '#E07A5F';
+                    const barShadowBlur = settings.bar_shadow_blur ?? 0;
+                    const barShadowColor = settings.bar_shadow_color || 'rgba(0,0,0,0.08)';
+                    const barShadowX = settings.bar_shadow_offset_x ?? 0;
+                    const barShadowY = settings.bar_shadow_offset_y ?? -4;
+                    const hasCustomShadow =
+                        settings.bar_shadow_blur !== undefined ||
+                        settings.bar_shadow_offset_x !== undefined ||
+                        settings.bar_shadow_offset_y !== undefined;
+
+                    const barGradientCss = barBgType === 'gradient' && settings.bar_gradient_data
+                        ? activeGenerateGradient(settings.bar_gradient_data)
+                        : undefined;
+                    const barSolidBg = (isBarImage || isBarVideo)
+                        ? (barIsGlass ? applyColorOpacity(barBgColor, barBgOpacity, 0.4) : 'transparent')
+                        : (barBgType === 'gradient'
+                            ? undefined
+                            : applyColorOpacity(barBgColor, barBgOpacity, barIsGlass ? 0.4 : 1));
+
+                    const scoopMaskSvg = `
+                        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 48" width="100" height="48">
+                            <path d="M 0,48 L 0,0 L 4.3,0 A 11,11 0 0,1 15.0,8.4 A 36,36 0 0,0 85.0,8.4 A 11,11 0 0,1 95.7,0 L 100,0 L 100,48 Z" fill="white" />
+                        </svg>
+                    `.trim().replace(/\n/g, '').replace(/\s+/g, ' ');
+                    const scoopMaskUrl = `url("data:image/svg+xml;charset=utf-8,${encodeURIComponent(scoopMaskSvg)}")`;
+                    const wingMask = 'linear-gradient(white, white)';
+                    const dockCombinedMask = `${scoopMaskUrl}, ${wingMask}, ${wingMask}`;
+
+                    const isDarkBar = (() => {
+                        if (isBarVideo || isBarImage) return true;
+                        const targetColor = barGradientCss
+                            ? (barGradientCss.match(/(#[a-fA-F0-9]{3,8}|rgba?\([^)]+\))/)?.[1] || barBgColor)
+                            : barBgColor;
+                        if (!targetColor || targetColor === 'transparent') return true;
+                        const trimmed = targetColor.trim();
+                        let r = 255, g = 255, b = 255, a = 1;
+                        if (trimmed.startsWith('#')) {
+                            let hex = trimmed.slice(1);
+                            if (hex.length === 3 || hex.length === 4) hex = hex.split('').map((c: string) => c + c).join('');
+                            r = parseInt(hex.slice(0, 2), 16) || 0;
+                            g = parseInt(hex.slice(2, 4), 16) || 0;
+                            b = parseInt(hex.slice(4, 6), 16) || 0;
+                            if (hex.length >= 8) a = (parseInt(hex.slice(6, 8), 16) ?? 255) / 255;
+                        } else {
+                            const m = trimmed.match(/rgba?\(\s*([\d.]+)\s*,\s*([\d.]+)\s*,\s*([\d.]+)(?:\s*,\s*([\d.]+))?\s*\)/i);
+                            if (m) {
+                                r = parseFloat(m[1]);
+                                g = parseFloat(m[2]);
+                                b = parseFloat(m[3]);
+                                if (m[4] !== undefined) a = parseFloat(m[4]);
+                            }
+                        }
+                        const effectiveOpacity = a * ((parseFloat(String(barBgOpacity)) || 100) / 100) * (barIsGlass ? 0.4 : 1);
+                        if (effectiveOpacity < 0.35) return true;
+                        const luminance = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+                        return luminance < 0.55;
+                    })();
+                    const dockIconColor = isDarkBar ? '#f8fafc' : '#374151';
+                    const dockTextColor = isDarkBar ? '#ffffff' : '#1f2937';
+
+                    const barBtnPrefix = previewButtonState === 'hover' ? 'bar_button_hover' : 'bar_button';
+                    const barBtnStrokeActive = settings[`${barBtnPrefix}_stroke_active`] ?? settings.bar_button_stroke_active;
+                    const barBtnStrokeColor = settings[`${barBtnPrefix}_stroke_color`] || settings.bar_button_stroke_color || '#000000';
+                    const barBtnStrokeWidth = settings[`${barBtnPrefix}_stroke_width`] || settings.bar_button_stroke_width || '1';
+                    const barBtnShadowActive = settings[`${barBtnPrefix}_shadow_active`] ?? settings.bar_button_shadow_active;
+                    const barBtnShadowColor = settings[`${barBtnPrefix}_shadow_color`] || settings.bar_button_shadow_color || '#000000';
+                    const barBtnShadowBlur = settings[`${barBtnPrefix}_shadow_blur`] || settings.bar_button_shadow_blur || '4';
+
+                    const barBtnLabelStyle: React.CSSProperties = {
+                        color: settings[`${barBtnPrefix}_font_color`] || settings.bar_button_font_color || dockTextColor,
+                        fontFamily: settings.bar_button_font_family || undefined,
+                        fontSize: settings.bar_button_font_size ? `${settings.bar_button_font_size}px` : undefined,
+                        fontWeight: (settings.bar_button_font_weight as any) || undefined,
+                        fontStyle: (settings.bar_button_font_style as any) || undefined,
+                        textDecoration: settings.bar_button_text_decoration || undefined,
+                        textAlign: (settings.bar_button_text_align as any) || undefined,
+                        WebkitTextStroke: barBtnStrokeActive ? `${barBtnStrokeWidth}px ${barBtnStrokeColor}` : undefined,
+                        textShadow: barBtnShadowActive ? `0 0 ${barBtnShadowBlur}px ${barBtnShadowColor}` : undefined,
+                    };
+                    const barBtnActiveIconColor = settings[`${barBtnPrefix}_font_color`] || settings.bar_button_font_color || dockIconColor;
+                    const hasBarBtnStyle =
+                        settings[`${barBtnPrefix}_bg_color`] !== undefined ||
+                        settings[`${barBtnPrefix}_gradient_data`] !== undefined ||
+                        settings[`${barBtnPrefix}_border_width`] > 0 ||
+                        settings[`${barBtnPrefix}_shadow_blur`] > 0;
+                    const barBtnStyle: React.CSSProperties = hasBarBtnStyle
+                        ? {
+                              backgroundColor:
+                                  settings[`${barBtnPrefix}_bg_type`] === 'gradient'
+                                      ? 'transparent'
+                                      : applyColorOpacity(
+                                            settings[`${barBtnPrefix}_bg_color`] || settings.bar_button_bg_color || 'transparent',
+                                            settings[`${barBtnPrefix}_bg_opacity`] ?? 100
+                                        ),
+                              backgroundImage:
+                                  settings[`${barBtnPrefix}_bg_type`] === 'gradient' && settings[`${barBtnPrefix}_gradient_data`]
+                                      ? activeGenerateGradient(settings[`${barBtnPrefix}_gradient_data`])
+                                      : undefined,
+                              borderRadius: `${settings[`${barBtnPrefix}_border_radius`] ?? settings.bar_button_border_radius ?? 10}px`,
+                              borderWidth:
+                                  (settings[`${barBtnPrefix}_border_width`] ?? 0) > 0 &&
+                                  (settings[`${barBtnPrefix}_border_style`] || 'solid') !== 'none'
+                                      ? `${settings[`${barBtnPrefix}_border_width`]}px`
+                                      : undefined,
+                              borderStyle:
+                                  (settings[`${barBtnPrefix}_border_width`] ?? 0) > 0 &&
+                                  (settings[`${barBtnPrefix}_border_style`] || 'solid') !== 'none'
+                                      ? settings[`${barBtnPrefix}_border_style`] || 'solid'
+                                      : undefined,
+                              borderColor:
+                                  (settings[`${barBtnPrefix}_border_width`] ?? 0) > 0
+                                      ? settings[`${barBtnPrefix}_border_color`] || '#E07A5F'
+                                      : undefined,
+                              boxShadow:
+                                  (settings[`${barBtnPrefix}_shadow_blur`] ?? 0) > 0 ||
+                                  (settings[`${barBtnPrefix}_shadow_offset_x`] ?? 0) !== 0 ||
+                                  (settings[`${barBtnPrefix}_shadow_offset_y`] ?? 0) !== 0
+                                      ? `${settings[`${barBtnPrefix}_shadow_offset_x`] ?? 0}px ${settings[`${barBtnPrefix}_shadow_offset_y`] ?? 0}px ${settings[`${barBtnPrefix}_shadow_blur`] ?? 0}px ${settings[`${barBtnPrefix}_shadow_color`] || '#000000'}`
+                                      : undefined,
+                              backdropFilter: settings[`${barBtnPrefix}_glass_enabled`] ? 'blur(8px)' : undefined,
+                          }
+                        : {};
+
                     return (
                     <div
                         className="absolute inset-0 z-[2] bg-cover bg-center overflow-hidden flex flex-col"
@@ -1903,42 +2001,110 @@ export default function MobileSimulator({
 
                         <div className="flex-1" />
 
-                        {/* Bottom Dock Area (Matches User Reference Image with True Concentric Cradle) */}
-                        <div className="w-full relative z-30 h-[76px]">
+                        {/* Bottom Dock Area (Matches User Reference Image with True Concentric Cradle & Bar Settings) */}
+                        <div
+                            onClick={() => onSelectElement?.('fondos', 'barra')}
+                            className="w-full relative z-30 h-[76px] cursor-pointer"
+                            title="Clic para editar barra inferior de cámara"
+                        >
                             {/* Seamless Background Wrapper with Single Unified Drop Shadow */}
-                            <div className="absolute inset-0 pointer-events-none drop-shadow-[0_-4px_12px_rgba(0,0,0,0.08)]">
-                                {/* Left Wing */}
+                            <div
+                                className="absolute inset-0 pointer-events-none"
+                                style={{
+                                    filter: hasCustomShadow
+                                        ? `drop-shadow(${barShadowX}px ${barShadowY}px ${barShadowBlur}px ${barShadowColor})`
+                                        : 'drop-shadow(0 -4px 12px rgba(0,0,0,0.08))',
+                                }}
+                            >
+                                {/* Unified 48px-tall bar silhouette (wings + exact 100px non-distorted center scoop) */}
                                 <div
-                                    className="absolute left-0 bottom-0 bg-white rounded-tl-[18px]"
+                                    className={`absolute inset-x-0 bottom-0 top-[28px] overflow-hidden ${barIsGlass ? 'backdrop-blur-md' : ''}`}
                                     style={{
-                                        right: "calc(50% + 49px)",
-                                        top: "28px",
+                                        borderTopLeftRadius: `${barBorderRadius}px`,
+                                        borderTopRightRadius: `${barBorderRadius}px`,
+                                        backgroundColor: !(isBarImage || isBarVideo) ? barSolidBg : undefined,
+                                        backgroundImage: !isBarVideo && !isBarImage ? barGradientCss : undefined,
+                                        maskImage: dockCombinedMask,
+                                        WebkitMaskImage: dockCombinedMask,
+                                        maskPosition: 'center top, left top, right top',
+                                        WebkitMaskPosition: 'center top, left top, right top',
+                                        maskSize: '100px 48px, calc(50% - 49.5px) 48px, calc(50% - 49.5px) 48px',
+                                        WebkitMaskSize: '100px 48px, calc(50% - 49.5px) 48px, calc(50% - 49.5px) 48px',
+                                        maskRepeat: 'no-repeat',
+                                        WebkitMaskRepeat: 'no-repeat',
                                     }}
-                                />
-
-                                {/* Center Scoop (Fixed 100px width with 1:1 aspect ratio, zero stretching distortion) */}
-                                <div
-                                    className="absolute left-1/2 -translate-x-1/2 bottom-0 top-0 w-[100px]"
                                 >
-                                    <svg
-                                        viewBox="0 0 100 76"
-                                        className="w-full h-full"
-                                    >
-                                        <path
-                                            d="M 0,76 L 0,28 L 4.3,28 A 11,11 0 0,1 15.0,36.4 A 36,36 0 0,0 85.0,36.4 A 11,11 0 0,1 95.7,28 L 100,28 L 100,76 Z"
-                                            fill="#ffffff"
+                                    {isBarVideo ? (
+                                        <video
+                                            key={barMediaUrl}
+                                            src={barMediaUrl}
+                                            autoPlay
+                                            loop
+                                            muted
+                                            playsInline
+                                            className={`absolute inset-0 w-full h-full object-cover pointer-events-none ${barVideoRotate ? 'scale-[2.2] rotate-90' : ''}`}
                                         />
-                                    </svg>
+                                    ) : isBarImage ? (
+                                        <div
+                                            className="absolute inset-0 w-full h-full bg-cover bg-center pointer-events-none"
+                                            style={{ backgroundImage: `url(${barMediaUrl})` }}
+                                        />
+                                    ) : null}
+
+                                    {(isBarImage || isBarVideo) && barIsGlass && (
+                                        <div
+                                            className="absolute inset-0 w-full h-full pointer-events-none backdrop-blur-md"
+                                            style={{ backgroundColor: barSolidBg }}
+                                        />
+                                    )}
                                 </div>
 
-                                {/* Right Wing */}
-                                <div
-                                    className="absolute right-0 bottom-0 bg-white rounded-tr-[18px]"
-                                    style={{
-                                        left: "calc(50% + 49px)",
-                                        top: "28px",
-                                    }}
-                                />
+                                {/* Optional Top Border Stroke centered on the top line of the bar (Wings & Center Scoop) */}
+                                {barBorderWidth > 0 && barBorderStyle !== 'none' && (
+                                    <>
+                                        <div
+                                            className="absolute left-0 bottom-0 pointer-events-none"
+                                            style={{
+                                                right: 'calc(50% + 50px)',
+                                                top: `${28 - barBorderWidth / 2}px`,
+                                                borderTopWidth: `${barBorderWidth}px`,
+                                                borderTopStyle: barBorderStyle as any,
+                                                borderTopColor: barBorderColor,
+                                                borderTopLeftRadius: `${barBorderRadius + barBorderWidth / 2}px`,
+                                            }}
+                                        />
+                                        <svg
+                                            viewBox="0 0 100 48"
+                                            className="absolute left-1/2 -translate-x-1/2 top-[28px] w-[100px] h-[48px] pointer-events-none overflow-visible"
+                                        >
+                                            <path
+                                                d="M 0,0 L 4.3,0 A 11,11 0 0,1 15.0,8.4 A 36,36 0 0,0 85.0,8.4 A 11,11 0 0,1 95.7,0 L 100,0"
+                                                fill="none"
+                                                stroke={barBorderColor}
+                                                strokeWidth={barBorderWidth}
+                                                strokeLinecap="butt"
+                                                strokeDasharray={
+                                                    barBorderStyle === 'dashed'
+                                                        ? '4,3'
+                                                        : barBorderStyle === 'dotted'
+                                                        ? '1.5,2.5'
+                                                        : undefined
+                                                }
+                                            />
+                                        </svg>
+                                        <div
+                                            className="absolute right-0 bottom-0 pointer-events-none"
+                                            style={{
+                                                left: 'calc(50% + 50px)',
+                                                top: `${28 - barBorderWidth / 2}px`,
+                                                borderTopWidth: `${barBorderWidth}px`,
+                                                borderTopStyle: barBorderStyle as any,
+                                                borderTopColor: barBorderColor,
+                                                borderTopRightRadius: `${barBorderRadius + barBorderWidth / 2}px`,
+                                            }}
+                                        />
+                                    </>
+                                )}
                             </div>
 
                             {/* Floating Shutter Button in the Scoop (Center) */}
@@ -1984,20 +2150,20 @@ export default function MobileSimulator({
                                 <div className="grid grid-cols-7 items-center w-full">
                                     {/* 1. Galería */}
                                     <div className="flex flex-col items-center justify-center cursor-pointer transition-transform active:scale-95 select-none">
-                                        <div className="w-7 h-7 flex items-center justify-center">
-                                            <ImageIcon size={20} className="text-[#374151]" strokeWidth={1.8} />
+                                        <div className="w-7 h-7 flex items-center justify-center" style={barBtnStyle}>
+                                            <ImageIcon size={20} style={{ color: barBtnActiveIconColor }} strokeWidth={1.8} />
                                         </div>
-                                        <span className="text-[7.5px] font-bold text-[#1f2937] tracking-tight mt-0.5">
+                                        <span className="text-[7.5px] font-bold tracking-tight mt-0.5" style={barBtnLabelStyle}>
                                             Galería
                                         </span>
                                     </div>
 
                                     {/* 2. Cambio de cámara (SwitchCamera) */}
                                     <div className="flex flex-col items-center justify-center cursor-pointer transition-transform active:scale-95 select-none translate-x-2">
-                                        <div className="w-7 h-7 flex items-center justify-center">
-                                            <SwitchCamera size={20} className="text-[#374151]" strokeWidth={1.8} />
+                                        <div className="w-7 h-7 flex items-center justify-center" style={barBtnStyle}>
+                                            <SwitchCamera size={20} style={{ color: barBtnActiveIconColor }} strokeWidth={1.8} />
                                         </div>
-                                        <span className="text-[7.5px] font-bold text-[#1f2937] tracking-tight mt-0.5">
+                                        <span className="text-[7.5px] font-bold tracking-tight mt-0.5" style={barBtnLabelStyle}>
                                             Girar
                                         </span>
                                     </div>
@@ -2013,20 +2179,20 @@ export default function MobileSimulator({
 
                                     {/* 6. Flash */}
                                     <div className="flex flex-col items-center justify-center cursor-pointer transition-transform active:scale-95 select-none -translate-x-2">
-                                        <div className="w-7 h-7 flex items-center justify-center">
-                                            <Zap size={20} className="text-[#374151]" strokeWidth={1.8} />
+                                        <div className="w-7 h-7 flex items-center justify-center" style={barBtnStyle}>
+                                            <Zap size={20} style={{ color: barBtnActiveIconColor }} strokeWidth={1.8} />
                                         </div>
-                                        <span className="text-[7.5px] font-bold text-[#1f2937] tracking-tight mt-0.5">
+                                        <span className="text-[7.5px] font-bold tracking-tight mt-0.5" style={barBtnLabelStyle}>
                                             Flash
                                         </span>
                                     </div>
 
                                     {/* 7. Zoom */}
                                     <div className="flex flex-col items-center justify-center cursor-pointer transition-transform active:scale-95 select-none">
-                                        <div className="w-7 h-7 flex items-center justify-center">
-                                            <ZoomIn size={20} className="text-[#374151]" strokeWidth={1.8} />
+                                        <div className="w-7 h-7 flex items-center justify-center" style={barBtnStyle}>
+                                            <ZoomIn size={20} style={{ color: barBtnActiveIconColor }} strokeWidth={1.8} />
                                         </div>
-                                        <span className="text-[7.5px] font-bold text-[#1f2937] tracking-tight mt-0.5">
+                                        <span className="text-[7.5px] font-bold tracking-tight mt-0.5" style={barBtnLabelStyle}>
                                             Zoom
                                         </span>
                                     </div>

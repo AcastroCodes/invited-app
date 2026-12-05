@@ -2,9 +2,11 @@
     "private": true,
     "type": "module",
     "scripts": {
+        "dev": "node dev.js",
+        "dev:vite": "vite",
+        "dev:php": "php artisan serve",
         "build": "vite build",
-        "update-ip": "powershell -ExecutionPolicy Bypass -File ./set-network-ip.ps1",
-        "dev": "node dev.js"
+        "update-ip": "powershell -ExecutionPolicy Bypass -File ./set-network-ip.ps1"
     },
     "devDependencies": {
         "@tailwindcss/vite": "^4.0.0",

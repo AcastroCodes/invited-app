@@ -275,6 +275,7 @@ export default function PhotoManager({ eventId, activeSubTab, onSubTabChange }: 
   const [containerTarget, setContainerTarget] = useState<'fondo' | 'mensaje' | 'barra' | 'botones'>('fondo');
   const [precargaContainerTarget, setPrecargaContainerTarget] = useState<'fondo' | 'mensaje' | 'boton'>('fondo');
   const [buttonState, setButtonState] = useState<'normal' | 'hover'>('normal');
+  const [buttonTarget, setButtonTarget] = useState<'mensaje' | 'barra'>('mensaje');
 
   const [settings, setSettings] = useState<any>({
     welcome_title: '¡Bienvenido al evento!',
@@ -1118,67 +1119,113 @@ export default function PhotoManager({ eventId, activeSubTab, onSubTabChange }: 
                               </div>
                             </div>
 
-                            {/* 2. TARJETA INFERIOR: FUENTE Y ESTILOS DE BOTÓN (NORMAL / SOBRE) */}
+                            {/* 2. TARJETA INFERIOR: FUENTE Y ESTILOS DE BOTÓN (MENSAJE / BARRA · NORMAL / SOBRE) */}
+                            {(() => {
+                              const isBarBtnFont = buttonTarget === 'barra';
+                              const btnFontPrefix = isBarBtnFont ? 'bar_button' : 'welcome_button';
+                              const isH = buttonState === 'hover';
+                              const btnStylePrefix = isH ? `${btnFontPrefix}_hover` : btnFontPrefix;
+                              const defaultFontSize = isBarBtnFont ? '7.5' : '14';
+                              const curFontWeight = settings[`${btnFontPrefix}_font_weight`] || (isBarBtnFont ? 'bold' : 'normal');
+                              const curFontStyle = settings[`${btnFontPrefix}_font_style`] || 'normal';
+                              const curTextDec = settings[`${btnFontPrefix}_text_decoration`] || 'none';
+                              const curTextAlign = settings[`${btnFontPrefix}_text_align`] || settings.global_button_text_align || 'center';
+
+                              return (
                             <div className="rounded-2xl p-4 border space-y-4 shadow-sm" style={{ backgroundColor: 'var(--bg-card)', borderColor: 'var(--border-color)' }}>
-                              <div className="pb-2 border-b flex items-center justify-between gap-2" style={{ borderColor: 'var(--border-color)' }}>
+                              <div className="pb-2 border-b flex flex-wrap items-center justify-between gap-2" style={{ borderColor: 'var(--border-color)' }}>
                                 <div className="flex items-center gap-2.5">
                                   <MousePointer2 size={20} style={{ color: 'var(--primary-accent)' }} className="shrink-0" />
                                   <div className="flex flex-col leading-tight">
                                     <h3 className="text-xs font-extrabold uppercase tracking-wider" style={{ color: 'var(--text-main)' }}>
-                                      Fuente y Estilo de Botón ({buttonState === 'hover' ? 'Sobre' : 'Normal'})
+                                      Fuente y Estilo de Botón ({isBarBtnFont ? 'Barra' : 'Mensaje'} · {isH ? 'Sobre' : 'Normal'})
                                     </h3>
                                     <span className="text-[10px] font-semibold opacity-75 mt-0.5" style={{ color: 'var(--text-muted)' }}>
-                                      Tipografía, alineación, formato y estilo de texto del botón
+                                      {isBarBtnFont ? 'Tipografía y estilo de texto de los botones de barra' : 'Tipografía, alineación, formato y estilo de texto del botón'}
                                     </span>
                                   </div>
                                 </div>
 
-                                <div className="botab-container" style={{ backgroundColor: 'var(--bg-app)', borderColor: 'var(--border-color)' }}>
-                                  {[
-                                    { id: 'normal', label: 'Normal' },
-                                    { id: 'hover', label: 'Sobre' },
-                                  ].map((modeItem) => {
-                                    const isModeActive = buttonState === modeItem.id;
-                                    return (
-                                      <button
-                                        key={modeItem.id}
-                                        type="button"
-                                        onClick={() => setButtonState(modeItem.id as any)}
-                                        className="botab-item"
-                                        style={{
-                                          backgroundColor: isModeActive ? 'var(--primary-accent)' : 'transparent',
-                                          color: isModeActive ? '#ffffff' : 'var(--text-muted)',
-                                        }}
-                                      >
-                                        {modeItem.label}
-                                      </button>
-                                    );
-                                  })}
+                                <div className="flex items-center gap-1.5">
+                                  <div className="botab-container" style={{ backgroundColor: 'var(--bg-app)', borderColor: 'var(--border-color)' }}>
+                                    {[
+                                      { id: 'mensaje', label: 'Mensaje' },
+                                      { id: 'barra', label: 'Barra' },
+                                    ].map((bTarget) => {
+                                      const isBTargetActive = buttonTarget === bTarget.id;
+                                      return (
+                                        <button
+                                          key={bTarget.id}
+                                          type="button"
+                                          onClick={() => {
+                                            setButtonTarget(bTarget.id as any);
+                                            if (bTarget.id === 'barra') {
+                                              setPreviewView('camera');
+                                            } else if (previewView === 'camera') {
+                                              setPreviewView('welcome');
+                                            }
+                                          }}
+                                          className="botab-item"
+                                          style={{
+                                            backgroundColor: isBTargetActive ? 'var(--primary-accent)' : 'transparent',
+                                            color: isBTargetActive ? '#ffffff' : 'var(--text-muted)',
+                                          }}
+                                        >
+                                          {bTarget.label}
+                                        </button>
+                                      );
+                                    })}
+                                  </div>
+
+                                  <div className="botab-container" style={{ backgroundColor: 'var(--bg-app)', borderColor: 'var(--border-color)' }}>
+                                    {[
+                                      { id: 'normal', label: 'Normal' },
+                                      { id: 'hover', label: 'Sobre' },
+                                    ].map((modeItem) => {
+                                      const isModeActive = buttonState === modeItem.id;
+                                      return (
+                                        <button
+                                          key={modeItem.id}
+                                          type="button"
+                                          onClick={() => setButtonState(modeItem.id as any)}
+                                          className="botab-item"
+                                          style={{
+                                            backgroundColor: isModeActive ? 'var(--primary-accent)' : 'transparent',
+                                            color: isModeActive ? '#ffffff' : 'var(--text-muted)',
+                                          }}
+                                        >
+                                          {modeItem.label}
+                                        </button>
+                                      );
+                                    })}
+                                  </div>
                                 </div>
                               </div>
 
                               <div className="flex flex-col md:flex-row items-stretch md:items-end gap-3">
-                                {/* TEXTO DEL BOTÓN */}
-                                <div className="w-full md:w-52 shrink-0">
-                                  <label className="block text-xs font-bold mb-1.5" style={{ color: 'var(--text-muted)' }}>
-                                    Texto del Botón
-                                  </label>
-                                  <input
-                                    type="text"
-                                    value={settings.welcome_button_text ?? 'Continuar'}
-                                    onChange={(e) => updateSetting('welcome_button_text', e.target.value)}
-                                    placeholder="Ej: Continuar"
-                                    className="w-full h-9 rounded-xl px-3 border outline-none text-xs font-medium"
-                                    style={{ backgroundColor: 'var(--bg-app)', borderColor: 'var(--border-color)', color: 'var(--text-main)' }}
-                                  />
-                                </div>
+                                {/* TEXTO DEL BOTÓN (solo para Mensaje) */}
+                                {!isBarBtnFont && (
+                                  <div className="w-full md:w-52 shrink-0">
+                                    <label className="block text-xs font-bold mb-1.5" style={{ color: 'var(--text-muted)' }}>
+                                      Texto del Botón
+                                    </label>
+                                    <input
+                                      type="text"
+                                      value={settings.welcome_button_text ?? 'Continuar'}
+                                      onChange={(e) => updateSetting('welcome_button_text', e.target.value)}
+                                      placeholder="Ej: Continuar"
+                                      className="w-full h-9 rounded-xl px-3 border outline-none text-xs font-medium"
+                                      style={{ backgroundColor: 'var(--bg-app)', borderColor: 'var(--border-color)', color: 'var(--text-main)' }}
+                                    />
+                                  </div>
+                                )}
 
                                 {/* FUENTE */}
                                 <div className="flex-1 min-w-[180px]">
                                   <FontPicker
                                     label="Fuente"
-                                    value={settings.welcome_button_font_family || settings.global_button_font_family || 'Inter'}
-                                    onChange={(f) => updateSetting('welcome_button_font_family', f)}
+                                    value={settings[`${btnFontPrefix}_font_family`] || settings.global_button_font_family || 'Inter'}
+                                    onChange={(f) => updateSetting(`${btnFontPrefix}_font_family`, f)}
                                   />
                                 </div>
 
@@ -1189,8 +1236,8 @@ export default function PhotoManager({ eventId, activeSubTab, onSubTabChange }: 
                                     <button
                                       type="button"
                                       onClick={() => {
-                                        const curr = parseFloat(settings.welcome_button_font_size || '14');
-                                        updateSetting('welcome_button_font_size', Math.max(5, curr - 0.5).toString());
+                                        const curr = parseFloat(settings[`${btnFontPrefix}_font_size`] || defaultFontSize);
+                                        updateSetting(`${btnFontPrefix}_font_size`, Math.max(5, curr - 0.5).toString());
                                       }}
                                       className="w-8 h-full flex items-center justify-center border-r hover:bg-black/5 cursor-pointer shrink-0"
                                       style={{ backgroundColor: 'var(--bg-card)', borderColor: 'var(--border-color)', color: 'var(--primary-accent)' }}
@@ -1203,8 +1250,8 @@ export default function PhotoManager({ eventId, activeSubTab, onSubTabChange }: 
                                         min={5}
                                         max={80}
                                         step={0.5}
-                                        value={settings.welcome_button_font_size || '14'}
-                                        onChange={(e) => updateSetting('welcome_button_font_size', e.target.value)}
+                                        value={settings[`${btnFontPrefix}_font_size`] || defaultFontSize}
+                                        onChange={(e) => updateSetting(`${btnFontPrefix}_font_size`, e.target.value)}
                                         className="w-full h-full text-center bg-transparent outline-none font-bold text-xs"
                                         style={{ color: 'var(--text-main)' }}
                                       />
@@ -1213,8 +1260,8 @@ export default function PhotoManager({ eventId, activeSubTab, onSubTabChange }: 
                                     <button
                                       type="button"
                                       onClick={() => {
-                                        const curr = parseFloat(settings.welcome_button_font_size || '14');
-                                        updateSetting('welcome_button_font_size', Math.min(80, curr + 0.5).toString());
+                                        const curr = parseFloat(settings[`${btnFontPrefix}_font_size`] || defaultFontSize);
+                                        updateSetting(`${btnFontPrefix}_font_size`, Math.min(80, curr + 0.5).toString());
                                       }}
                                       className="w-8 h-full flex items-center justify-center border-l hover:bg-black/5 cursor-pointer shrink-0"
                                       style={{ backgroundColor: 'var(--bg-card)', borderColor: 'var(--border-color)', color: 'var(--primary-accent)' }}
@@ -1230,25 +1277,25 @@ export default function PhotoManager({ eventId, activeSubTab, onSubTabChange }: 
                                   <div className="flex items-center h-9 rounded-xl border p-0.5 gap-0.5 shadow-2xs" style={{ backgroundColor: 'var(--bg-app)', borderColor: 'var(--border-color)' }}>
                                     <button
                                       type="button"
-                                      onClick={() => updateSetting('welcome_button_font_weight', settings.welcome_button_font_weight === 'bold' ? 'normal' : 'bold')}
+                                      onClick={() => updateSetting(`${btnFontPrefix}_font_weight`, curFontWeight === 'bold' ? 'normal' : 'bold')}
                                       className="flex-1 h-full rounded-lg flex items-center justify-center cursor-pointer"
-                                      style={{ backgroundColor: settings.welcome_button_font_weight === 'bold' ? 'var(--primary-accent)' : 'transparent', color: settings.welcome_button_font_weight === 'bold' ? '#ffffff' : 'var(--text-muted)' }}
+                                      style={{ backgroundColor: curFontWeight === 'bold' ? 'var(--primary-accent)' : 'transparent', color: curFontWeight === 'bold' ? '#ffffff' : 'var(--text-muted)' }}
                                     >
                                       <Bold size={13} />
                                     </button>
                                     <button
                                       type="button"
-                                      onClick={() => updateSetting('welcome_button_font_style', settings.welcome_button_font_style === 'italic' ? 'normal' : 'italic')}
+                                      onClick={() => updateSetting(`${btnFontPrefix}_font_style`, curFontStyle === 'italic' ? 'normal' : 'italic')}
                                       className="flex-1 h-full rounded-lg flex items-center justify-center cursor-pointer"
-                                      style={{ backgroundColor: settings.welcome_button_font_style === 'italic' ? 'var(--primary-accent)' : 'transparent', color: settings.welcome_button_font_style === 'italic' ? '#ffffff' : 'var(--text-muted)' }}
+                                      style={{ backgroundColor: curFontStyle === 'italic' ? 'var(--primary-accent)' : 'transparent', color: curFontStyle === 'italic' ? '#ffffff' : 'var(--text-muted)' }}
                                     >
                                       <Italic size={13} />
                                     </button>
                                     <button
                                       type="button"
-                                      onClick={() => updateSetting('welcome_button_text_decoration', settings.welcome_button_text_decoration === 'underline' ? 'none' : 'underline')}
+                                      onClick={() => updateSetting(`${btnFontPrefix}_text_decoration`, curTextDec === 'underline' ? 'none' : 'underline')}
                                       className="flex-1 h-full rounded-lg flex items-center justify-center cursor-pointer"
-                                      style={{ backgroundColor: settings.welcome_button_text_decoration === 'underline' ? 'var(--primary-accent)' : 'transparent', color: settings.welcome_button_text_decoration === 'underline' ? '#ffffff' : 'var(--text-muted)' }}
+                                      style={{ backgroundColor: curTextDec === 'underline' ? 'var(--primary-accent)' : 'transparent', color: curTextDec === 'underline' ? '#ffffff' : 'var(--text-muted)' }}
                                     >
                                       <Underline size={13} />
                                     </button>
@@ -1266,12 +1313,12 @@ export default function PhotoManager({ eventId, activeSubTab, onSubTabChange }: 
                                       { id: 'justify', icon: AlignJustify, title: 'Justificado' },
                                     ].map((align) => {
                                       const AlignIcon = align.icon;
-                                      const isAlignActive = (settings.welcome_button_text_align || settings.global_button_text_align || 'center') === align.id;
+                                      const isAlignActive = curTextAlign === align.id;
                                       return (
                                         <button
                                           key={align.id}
                                           type="button"
-                                          onClick={() => updateSetting('welcome_button_text_align', align.id)}
+                                          onClick={() => updateSetting(`${btnFontPrefix}_text_align`, align.id)}
                                           className="flex-1 h-full rounded-lg flex items-center justify-center transition-all cursor-pointer"
                                           style={{
                                             backgroundColor: isAlignActive ? 'var(--primary-accent)' : 'transparent',
@@ -1289,15 +1336,14 @@ export default function PhotoManager({ eventId, activeSubTab, onSubTabChange }: 
                                 {/* ESTILO DEL TEXTO (Normal / Sobre) */}
                                 <div className="w-full md:w-32 shrink-0">
                                   {(() => {
-                                    const isH = buttonState === 'hover';
-                                    const colorKey = isH ? 'welcome_button_hover_font_color' : 'welcome_button_font_color';
-                                    const strokeActiveKey = isH ? 'welcome_button_hover_stroke_active' : 'welcome_button_stroke_active';
-                                    const strokeColorKey = isH ? 'welcome_button_hover_stroke_color' : 'welcome_button_stroke_color';
-                                    const strokeWidthKey = isH ? 'welcome_button_hover_stroke_width' : 'welcome_button_stroke_width';
-                                    const strokeTypeKey = isH ? 'welcome_button_hover_stroke_type' : 'welcome_button_stroke_type';
-                                    const shadowActiveKey = isH ? 'welcome_button_hover_shadow_active' : 'welcome_button_shadow_active';
-                                    const shadowColorKey = isH ? 'welcome_button_hover_shadow_color' : 'welcome_button_shadow_color';
-                                    const shadowBlurKey = isH ? 'welcome_button_hover_shadow_blur' : 'welcome_button_shadow_blur';
+                                    const colorKey = `${btnStylePrefix}_font_color`;
+                                    const strokeActiveKey = `${btnStylePrefix}_stroke_active`;
+                                    const strokeColorKey = `${btnStylePrefix}_stroke_color`;
+                                    const strokeWidthKey = `${btnStylePrefix}_stroke_width`;
+                                    const strokeTypeKey = `${btnStylePrefix}_stroke_type`;
+                                    const shadowActiveKey = `${btnStylePrefix}_shadow_active`;
+                                    const shadowColorKey = `${btnStylePrefix}_shadow_color`;
+                                    const shadowBlurKey = `${btnStylePrefix}_shadow_blur`;
 
                                     return (
                                       <StylePickerPopover
@@ -1306,25 +1352,24 @@ export default function PhotoManager({ eventId, activeSubTab, onSubTabChange }: 
                                         eventColors={eventColors.length > 0 ? eventColors : ['#E07A5F', '#F2CC8F', '#52B788', '#E63946', '#0A0A0A', '#1E1B4B']}
                                         eventColorImage={eventColorImage}
                                         styleConfig={{
-                                          fillType: 'color',
-                                          fillColor: settings[colorKey] || '#ffffff',
-                                          strokeActive: settings[strokeActiveKey] || false,
-                                          strokeColor: settings[strokeColorKey] || '#000000',
-                                          strokeWidth: parseInt(settings[strokeWidthKey] || '2'),
-                                          strokeType: settings[strokeTypeKey] || 'OUT',
-                                          shadowActive: settings[shadowActiveKey] || false,
+                                          color: settings[colorKey] || (isBarBtnFont ? '#1f2937' : '#ffffff'),
+                                          borderColor: settings[strokeColorKey] || '#000000',
+                                          borderWidth: parseInt(settings[strokeWidthKey] || '0'),
                                           shadowColor: settings[shadowColorKey] || '#000000',
-                                          shadowBlur: parseInt(settings[shadowBlurKey] || '8'),
+                                          shadowBlur: parseInt(settings[shadowBlurKey] || '0'),
                                         }}
                                         onChange={(updated) => {
-                                          if (updated.fillColor) updateSetting(colorKey, updated.fillColor);
-                                          if (updated.strokeActive !== undefined) updateSetting(strokeActiveKey, updated.strokeActive);
-                                          if (updated.strokeColor) updateSetting(strokeColorKey, updated.strokeColor);
-                                          if (updated.strokeWidth !== undefined) updateSetting(strokeWidthKey, updated.strokeWidth.toString());
-                                          if (updated.strokeType) updateSetting(strokeTypeKey, updated.strokeType);
-                                          if (updated.shadowActive !== undefined) updateSetting(shadowActiveKey, updated.shadowActive);
-                                          if (updated.shadowColor) updateSetting(shadowColorKey, updated.shadowColor);
-                                          if (updated.shadowBlur !== undefined) updateSetting(shadowBlurKey, updated.shadowBlur.toString());
+                                          if (updated.color !== undefined) updateSetting(colorKey, updated.color);
+                                          if (updated.borderColor !== undefined) updateSetting(strokeColorKey, updated.borderColor);
+                                          if (updated.borderWidth !== undefined) {
+                                            updateSetting(strokeWidthKey, updated.borderWidth.toString());
+                                            updateSetting(strokeActiveKey, updated.borderWidth > 0);
+                                          }
+                                          if (updated.shadowColor !== undefined) updateSetting(shadowColorKey, updated.shadowColor);
+                                          if (updated.shadowBlur !== undefined) {
+                                            updateSetting(shadowBlurKey, updated.shadowBlur.toString());
+                                            updateSetting(shadowActiveKey, updated.shadowBlur > 0);
+                                          }
                                         }}
                                       />
                                     );
@@ -1332,30 +1377,39 @@ export default function PhotoManager({ eventId, activeSubTab, onSubTabChange }: 
                                 </div>
                               </div>
                             </div>
+                              );
+                            })()}
                           </div>
                           );
                         })()}
 
-                        {/* 2.2.2 SUB-PESTAÑA CONTENEDOR EN GENERAL (FONDO GENERAL DE PANTALLA Y CONTENEDOR GENERAL DE MENSAJE) */}
+                        {/* 2.2.2 SUB-PESTAÑA CONTENEDOR EN GENERAL (FONDO GENERAL, CONTENEDOR MENSAJE Y BARRA DE CÁMARA) */}
 
                         {generalSubTab === 'fondos' && (() => {
-                          const activeLeftTarget = precargaContainerTarget === 'boton' ? 'fondo' : precargaContainerTarget;
+                          const activeLeftTarget = (containerTarget === 'fondo' || containerTarget === 'mensaje' || containerTarget === 'barra')
+                            ? containerTarget
+                            : 'fondo';
                           const isFondoTarget = activeLeftTarget === 'fondo';
-                          const prefix = isFondoTarget ? 'screen' : 'container';
-                          const fallbackPrefix = isFondoTarget ? 'welcome_screen' : 'welcome_card';
+                          const isBarraTarget = activeLeftTarget === 'barra';
+                          const prefix = isFondoTarget ? 'screen' : isBarraTarget ? 'bar' : 'container';
+                          const fallbackPrefix = isFondoTarget ? 'welcome_screen' : isBarraTarget ? 'bar' : 'welcome_card';
+                          const hasSeparateFallback = fallbackPrefix !== prefix;
                           const bgTypeKey = `${prefix}_bg_type`;
                           const bgColorKey = `${prefix}_bg_color`;
                           const gradKey = `${prefix}_gradient_data`;
                           const imageKey = `${prefix}_image_url`;
                           const videoRotateKey = `${prefix}_video_rotate`;
                           const useMediaKey = `${prefix}_use_media`;
-                          const useMedia = settings[useMediaKey] ?? settings[`${fallbackPrefix}_use_media`] ?? true;
+                          const useMedia = settings[useMediaKey] ?? (hasSeparateFallback ? settings[`${fallbackPrefix}_use_media`] : undefined) ?? true;
 
-                          const imageUrl = settings[imageKey] || settings[`${fallbackPrefix}_image_url`] || '';
-                          const bgType = settings[bgTypeKey] || settings[`${fallbackPrefix}_bg_type`] || 'color';
-                          const videoRotate = !!(settings[videoRotateKey] ?? settings[`${fallbackPrefix}_video_rotate`]);
+                          const imageUrl = settings[imageKey] || (hasSeparateFallback ? settings[`${fallbackPrefix}_image_url`] : '') || '';
+                          const bgType = settings[bgTypeKey] || (hasSeparateFallback ? settings[`${fallbackPrefix}_bg_type`] : '') || 'color';
+                          const videoRotate = !!(settings[videoRotateKey] ?? (hasSeparateFallback ? settings[`${fallbackPrefix}_video_rotate`] : false));
 
-                          const buttonPrefix = buttonState === 'hover' ? 'button_hover' : 'button';
+                          const buttonPrefix =
+                            buttonTarget === 'barra'
+                              ? (buttonState === 'hover' ? 'bar_button_hover' : 'bar_button')
+                              : (buttonState === 'hover' ? 'button_hover' : 'button');
                           const buttonImageKey = `${buttonPrefix}_image_url`;
                           const buttonBgTypeKey = `${buttonPrefix}_bg_type`;
                           const buttonVideoRotateKey = `${buttonPrefix}_video_rotate`;
@@ -1365,9 +1419,18 @@ export default function PhotoManager({ eventId, activeSubTab, onSubTabChange }: 
                           const buttonBgType = settings[buttonBgTypeKey] || 'color';
                           const buttonVideoRotate = !!settings[buttonVideoRotateKey];
 
+                          const defaultPanelBg = isFondoTarget ? '#0a0a0a' : isBarraTarget ? '#ffffff' : '#0f172a';
+                          const defaultPanelRadius = isFondoTarget ? 0 : isBarraTarget ? 8 : 24;
+                          const defaultPanelGlass = isFondoTarget || isBarraTarget ? false : true;
+                          const defaultPanelOpacity = isFondoTarget || isBarraTarget ? 100 : 75;
+                          const currentGlassEnabled =
+                            settings[`${prefix}_glass_enabled`] ??
+                            (hasSeparateFallback ? settings[`${fallbackPrefix}_glass_enabled`] : undefined) ??
+                            defaultPanelGlass;
+
                           return (
                             <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-                              {/* COLUMNA IZQUIERDA: CONTENEDORES (FONDO GENERAL / CONTENEDOR MENSAJE) */}
+                              {/* COLUMNA IZQUIERDA: CONTENEDORES (FONDO GENERAL / CONTENEDOR MENSAJE / BARRA CÁMARA) */}
                               <div className="rounded-2xl p-3 border space-y-3 shadow-sm flex flex-col justify-between" style={{ backgroundColor: 'var(--bg-card)', borderColor: 'var(--border-color)' }}>
                                 <div>
                                   <div className="pb-2 border-b flex items-center justify-between gap-2" style={{ borderColor: 'var(--border-color)' }}>
@@ -1375,19 +1438,24 @@ export default function PhotoManager({ eventId, activeSubTab, onSubTabChange }: 
                                       <Palette size={20} style={{ color: 'var(--primary-accent)' }} className="shrink-0" />
                                       <div className="flex flex-col leading-tight">
                                         <h3 className="text-xs font-extrabold uppercase tracking-wider" style={{ color: 'var(--text-main)' }}>
-                                          Contenedores ({activeLeftTarget === 'fondo' ? 'Fondo General' : 'Mensaje'})
+                                          Contenedores ({isFondoTarget ? 'Fondo General' : isBarraTarget ? 'Barra Cámara' : 'Mensaje'})
                                         </h3>
                                         <span className="text-[10px] font-semibold opacity-75 mt-0.5" style={{ color: 'var(--text-muted)' }}>
-                                          {isFondoTarget ? 'Fondo general de la pantalla' : 'Estilo y contenedor general de mensajes'}
+                                          {isFondoTarget
+                                            ? 'Fondo general de la pantalla'
+                                            : isBarraTarget
+                                            ? 'Fondo y estilo de la barra inferior de cámara'
+                                            : 'Estilo y contenedor general de mensajes'}
                                         </span>
                                       </div>
                                     </div>
 
-                                    {/* PESTAÑAS FONDO / MENSAJE */}
+                                    {/* PESTAÑAS FONDO / MENSAJE / BARRA */}
                                     <div className="botab-container" style={{ backgroundColor: 'var(--bg-app)', borderColor: 'var(--border-color)' }}>
                                       {[
                                         { id: 'fondo', label: 'Fondo' },
                                         { id: 'mensaje', label: 'Mensaje' },
+                                        { id: 'barra', label: 'Barra' },
                                       ].map((cTarget) => {
                                         const isCTargetActive = activeLeftTarget === cTarget.id;
                                         return (
@@ -1395,8 +1463,15 @@ export default function PhotoManager({ eventId, activeSubTab, onSubTabChange }: 
                                             key={cTarget.id}
                                             type="button"
                                             onClick={() => {
-                                              setPrecargaContainerTarget(cTarget.id as any);
                                               setContainerTarget(cTarget.id as any);
+                                              if (cTarget.id === 'barra') {
+                                                setPreviewView('camera');
+                                              } else {
+                                                setPrecargaContainerTarget(cTarget.id as any);
+                                                if (previewView === 'camera') {
+                                                  setPreviewView('welcome');
+                                                }
+                                              }
                                             }}
                                             className="botab-item"
                                             style={{
@@ -1416,7 +1491,7 @@ export default function PhotoManager({ eventId, activeSubTab, onSubTabChange }: 
                                     <div className="space-y-1.5">
                                       <div className="flex items-center justify-between">
                                         <label className="block text-xs font-bold" style={{ color: 'var(--text-muted)' }}>
-                                          Imagen / Video ({isFondoTarget ? 'Fondo General' : 'Recuadro Central'})
+                                          Imagen / Video ({isFondoTarget ? 'Fondo General' : isBarraTarget ? 'Barra Cámara' : 'Recuadro Central'})
                                         </label>
                                         <div className="flex items-center gap-3">
                                           <label className="flex items-center gap-1 text-[10px] font-bold cursor-pointer select-none" style={{ color: 'var(--text-muted)' }} title="Rotar orientación de video 90° en la pantalla del teléfono">
@@ -1425,7 +1500,7 @@ export default function PhotoManager({ eventId, activeSubTab, onSubTabChange }: 
                                               checked={videoRotate}
                                               onChange={(e) => {
                                                 updateSetting(videoRotateKey, e.target.checked);
-                                                updateSetting(`${fallbackPrefix}_video_rotate`, e.target.checked);
+                                                if (hasSeparateFallback) updateSetting(`${fallbackPrefix}_video_rotate`, e.target.checked);
                                               }}
                                               className="rounded border-gray-400 focus:ring-0 h-3 w-3 cursor-pointer"
                                               style={{ accentColor: 'var(--primary-accent)' }}
@@ -1438,7 +1513,7 @@ export default function PhotoManager({ eventId, activeSubTab, onSubTabChange }: 
                                               checked={useMedia}
                                               onChange={(e) => {
                                                 updateSetting(useMediaKey, e.target.checked);
-                                                updateSetting(`${fallbackPrefix}_use_media`, e.target.checked);
+                                                if (hasSeparateFallback) updateSetting(`${fallbackPrefix}_use_media`, e.target.checked);
                                               }}
                                               className="rounded border-gray-400 focus:ring-0 h-3 w-3 cursor-pointer"
                                               style={{ accentColor: 'var(--primary-accent)' }}
@@ -1451,15 +1526,53 @@ export default function PhotoManager({ eventId, activeSubTab, onSubTabChange }: 
                                       <div className="border-2 border-dashed rounded-2xl p-2 text-center flex flex-col items-center justify-center transition-all relative overflow-hidden group h-[120px] min-h-[120px]" style={{ backgroundColor: 'var(--bg-app)', borderColor: 'var(--border-color)' }}>
                                         {imageUrl ? (
                                           <div className="relative w-full h-full rounded-xl overflow-hidden group bg-black/40 flex items-center justify-center">
-                                            <img src={imageUrl} alt="Imagen de fondo" className="w-full h-full object-contain" />
+                                            {bgType === 'video' || String(imageUrl).startsWith('data:video') || /\.(mp4|webm|ogg|mov)$/i.test(String(imageUrl)) ? (
+                                              <video
+                                                src={imageUrl}
+                                                autoPlay
+                                                loop
+                                                muted
+                                                playsInline
+                                                className="w-full h-full object-contain"
+                                              />
+                                            ) : (
+                                              <img src={imageUrl} alt="Imagen de fondo" className="w-full h-full object-contain" />
+                                            )}
                                             <div className="absolute inset-0 bg-black/60 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center gap-2">
+                                              <label className="p-2 bg-white/20 rounded-lg text-white hover:bg-white/40 cursor-pointer transition-colors" title="Cambiar archivo">
+                                                <Upload size={16} />
+                                                <input
+                                                  type="file"
+                                                  accept="image/*,video/*"
+                                                  className="hidden"
+                                                  onChange={(e) => {
+                                                    const file = e.target.files?.[0];
+                                                    if (file) {
+                                                      const isVideo = file.type.startsWith('video/');
+                                                      const reader = new FileReader();
+                                                      reader.onload = (ev) => {
+                                                        const result = ev.target?.result as string;
+                                                        const typeStr = isVideo ? 'video' : 'image';
+                                                        updateSetting(imageKey, result);
+                                                        updateSetting(bgTypeKey, typeStr);
+                                                        if (hasSeparateFallback) {
+                                                          updateSetting(`${fallbackPrefix}_image_url`, result);
+                                                          updateSetting(`${fallbackPrefix}_bg_type`, typeStr);
+                                                        }
+                                                      };
+                                                      reader.readAsDataURL(file);
+                                                    }
+                                                  }}
+                                                />
+                                              </label>
                                               <button
                                                 type="button"
                                                 onClick={() => {
                                                   updateSetting(imageKey, '');
-                                                  updateSetting(`${fallbackPrefix}_image_url`, '');
+                                                  if (hasSeparateFallback) updateSetting(`${fallbackPrefix}_image_url`, '');
                                                 }}
                                                 className="p-2 bg-red-500/80 rounded-lg text-white hover:bg-red-600 transition-colors"
+                                                title="Eliminar archivo"
                                               >
                                                 <Trash2 size={16} />
                                               </button>
@@ -1485,8 +1598,10 @@ export default function PhotoManager({ eventId, activeSubTab, onSubTabChange }: 
                                                     const typeStr = isVideo ? 'video' : 'image';
                                                     updateSetting(imageKey, result);
                                                     updateSetting(bgTypeKey, typeStr);
-                                                    updateSetting(`${fallbackPrefix}_image_url`, result);
-                                                    updateSetting(`${fallbackPrefix}_bg_type`, typeStr);
+                                                    if (hasSeparateFallback) {
+                                                      updateSetting(`${fallbackPrefix}_image_url`, result);
+                                                      updateSetting(`${fallbackPrefix}_bg_type`, typeStr);
+                                                    }
                                                   };
                                                   reader.readAsDataURL(file);
                                                 }
@@ -1506,19 +1621,19 @@ export default function PhotoManager({ eventId, activeSubTab, onSubTabChange }: 
                                           eventColors={eventColors.length > 0 ? eventColors : ['#E07A5F', '#F2CC8F', '#52B788', '#E63946', '#0A0A0A', '#1E1B4B']}
                                           eventColorImage={eventColorImage}
                                           styleConfig={{
-                                            backgroundColor: (settings[bgTypeKey] === 'gradient' || settings[`${fallbackPrefix}_bg_type`] === 'gradient') && (settings[gradKey] || settings[`${fallbackPrefix}_gradient_data`])
-                                              ? (typeof (settings[gradKey] || settings[`${fallbackPrefix}_gradient_data`]) === 'string'
-                                                  ? (settings[gradKey] || settings[`${fallbackPrefix}_gradient_data`])
-                                                  : settings[bgColorKey] || settings[`${fallbackPrefix}_bg_color`] || (isFondoTarget ? '#0a0a0a' : '#0f172a'))
-                                              : (settings[bgColorKey] || settings[`${fallbackPrefix}_bg_color`] || (isFondoTarget ? '#0a0a0a' : '#0f172a')),
-                                            borderWidth: settings[`${prefix}_border_width`] ?? settings[`${fallbackPrefix}_border_width`] ?? 0,
-                                            borderStyle: settings[`${prefix}_border_style`] || settings[`${fallbackPrefix}_border_style`] || 'solid',
-                                            borderColor: settings[`${prefix}_border_color`] || settings[`${fallbackPrefix}_border_color`] || '#E07A5F',
-                                            borderRadius: settings[`${prefix}_border_radius`] ?? settings[`${fallbackPrefix}_border_radius`] ?? (isFondoTarget ? 0 : 24),
-                                            shadowColor: settings[`${prefix}_shadow_color`] || settings[`${fallbackPrefix}_shadow_color`] || '#000000',
-                                            shadowBlur: settings[`${prefix}_shadow_blur`] ?? settings[`${fallbackPrefix}_shadow_blur`] ?? 0,
-                                            shadowOffsetX: settings[`${prefix}_shadow_offset_x`] ?? settings[`${fallbackPrefix}_shadow_offset_x`] ?? 0,
-                                            shadowOffsetY: settings[`${prefix}_shadow_offset_y`] ?? settings[`${fallbackPrefix}_shadow_offset_y`] ?? 0,
+                                            backgroundColor: (settings[bgTypeKey] === 'gradient' || (hasSeparateFallback && settings[`${fallbackPrefix}_bg_type`] === 'gradient')) && (settings[gradKey] || (hasSeparateFallback && settings[`${fallbackPrefix}_gradient_data`]))
+                                              ? (typeof (settings[gradKey] || (hasSeparateFallback ? settings[`${fallbackPrefix}_gradient_data`] : undefined)) === 'string'
+                                                  ? (settings[gradKey] || (hasSeparateFallback ? settings[`${fallbackPrefix}_gradient_data`] : undefined))
+                                                  : settings[bgColorKey] || (hasSeparateFallback ? settings[`${fallbackPrefix}_bg_color`] : undefined) || defaultPanelBg)
+                                              : (settings[bgColorKey] || (hasSeparateFallback ? settings[`${fallbackPrefix}_bg_color`] : undefined) || defaultPanelBg),
+                                            borderWidth: settings[`${prefix}_border_width`] ?? (hasSeparateFallback ? settings[`${fallbackPrefix}_border_width`] : undefined) ?? 0,
+                                            borderStyle: settings[`${prefix}_border_style`] || (hasSeparateFallback ? settings[`${fallbackPrefix}_border_style`] : undefined) || 'solid',
+                                            borderColor: settings[`${prefix}_border_color`] || (hasSeparateFallback ? settings[`${fallbackPrefix}_border_color`] : undefined) || '#E07A5F',
+                                            borderRadius: settings[`${prefix}_border_radius`] ?? (hasSeparateFallback ? settings[`${fallbackPrefix}_border_radius`] : undefined) ?? defaultPanelRadius,
+                                            shadowColor: settings[`${prefix}_shadow_color`] || (hasSeparateFallback ? settings[`${fallbackPrefix}_shadow_color`] : undefined) || '#000000',
+                                            shadowBlur: settings[`${prefix}_shadow_blur`] ?? (hasSeparateFallback ? settings[`${fallbackPrefix}_shadow_blur`] : undefined) ?? 0,
+                                            shadowOffsetX: settings[`${prefix}_shadow_offset_x`] ?? (hasSeparateFallback ? settings[`${fallbackPrefix}_shadow_offset_x`] : undefined) ?? 0,
+                                            shadowOffsetY: settings[`${prefix}_shadow_offset_y`] ?? (hasSeparateFallback ? settings[`${fallbackPrefix}_shadow_offset_y`] : undefined) ?? 0,
                                           }}
                                           onChange={(updated: any) => {
                                             const selectedColor = updated.backgroundColor || updated.fillColor;
@@ -1527,54 +1642,42 @@ export default function PhotoManager({ eventId, activeSubTab, onSubTabChange }: 
                                             if (updated.fillType === 'gradient' && selectedGradient) {
                                               updateSetting(bgTypeKey, 'gradient');
                                               updateSetting(gradKey, selectedGradient);
-                                              updateSetting(`${fallbackPrefix}_bg_type`, 'gradient');
-                                              updateSetting(`${fallbackPrefix}_gradient_data`, selectedGradient);
+                                              if (hasSeparateFallback) {
+                                                updateSetting(`${fallbackPrefix}_bg_type`, 'gradient');
+                                                updateSetting(`${fallbackPrefix}_gradient_data`, selectedGradient);
+                                              }
                                             } else if (selectedColor) {
                                               if (typeof selectedColor === 'string' && selectedColor.includes('gradient')) {
                                                 updateSetting(bgTypeKey, 'gradient');
                                                 updateSetting(gradKey, selectedColor);
-                                                updateSetting(`${fallbackPrefix}_bg_type`, 'gradient');
-                                                updateSetting(`${fallbackPrefix}_gradient_data`, selectedColor);
+                                                if (hasSeparateFallback) {
+                                                  updateSetting(`${fallbackPrefix}_bg_type`, 'gradient');
+                                                  updateSetting(`${fallbackPrefix}_gradient_data`, selectedColor);
+                                                }
                                               } else {
                                                 updateSetting(bgTypeKey, 'color');
                                                 updateSetting(bgColorKey, selectedColor);
-                                                updateSetting(`${fallbackPrefix}_bg_type`, 'color');
-                                                updateSetting(`${fallbackPrefix}_bg_color`, selectedColor);
+                                                if (hasSeparateFallback) {
+                                                  updateSetting(`${fallbackPrefix}_bg_type`, 'color');
+                                                  updateSetting(`${fallbackPrefix}_bg_color`, selectedColor);
+                                                }
                                               }
                                             }
 
-                                            if (updated.borderWidth !== undefined) {
-                                              updateSetting(`${prefix}_border_width`, updated.borderWidth);
-                                              updateSetting(`${fallbackPrefix}_border_width`, updated.borderWidth);
-                                            }
-                                            if (updated.borderStyle !== undefined) {
-                                              updateSetting(`${prefix}_border_style`, updated.borderStyle);
-                                              updateSetting(`${fallbackPrefix}_border_style`, updated.borderStyle);
-                                            }
-                                            if (updated.borderColor !== undefined) {
-                                              updateSetting(`${prefix}_border_color`, updated.borderColor);
-                                              updateSetting(`${fallbackPrefix}_border_color`, updated.borderColor);
-                                            }
-                                            if (updated.borderRadius !== undefined) {
-                                              updateSetting(`${prefix}_border_radius`, updated.borderRadius);
-                                              updateSetting(`${fallbackPrefix}_border_radius`, updated.borderRadius);
-                                            }
-                                            if (updated.shadowColor !== undefined) {
-                                              updateSetting(`${prefix}_shadow_color`, updated.shadowColor);
-                                              updateSetting(`${fallbackPrefix}_shadow_color`, updated.shadowColor);
-                                            }
-                                            if (updated.shadowBlur !== undefined) {
-                                              updateSetting(`${prefix}_shadow_blur`, updated.shadowBlur);
-                                              updateSetting(`${fallbackPrefix}_shadow_blur`, updated.shadowBlur);
-                                            }
-                                            if (updated.shadowOffsetX !== undefined) {
-                                              updateSetting(`${prefix}_shadow_offset_x`, updated.shadowOffsetX);
-                                              updateSetting(`${fallbackPrefix}_shadow_offset_x`, updated.shadowOffsetX);
-                                            }
-                                            if (updated.shadowOffsetY !== undefined) {
-                                              updateSetting(`${prefix}_shadow_offset_y`, updated.shadowOffsetY);
-                                              updateSetting(`${fallbackPrefix}_shadow_offset_y`, updated.shadowOffsetY);
-                                            }
+                                            const syncField = (field: string, value: any) => {
+                                              if (value === undefined) return;
+                                              updateSetting(`${prefix}_${field}`, value);
+                                              if (hasSeparateFallback) updateSetting(`${fallbackPrefix}_${field}`, value);
+                                            };
+
+                                            syncField('border_width', updated.borderWidth);
+                                            syncField('border_style', updated.borderStyle);
+                                            syncField('border_color', updated.borderColor);
+                                            syncField('border_radius', updated.borderRadius);
+                                            syncField('shadow_color', updated.shadowColor);
+                                            syncField('shadow_blur', updated.shadowBlur);
+                                            syncField('shadow_offset_x', updated.shadowOffsetX);
+                                            syncField('shadow_offset_y', updated.shadowOffsetY);
                                           }}
                                         />
                                       </div>
@@ -1585,10 +1688,10 @@ export default function PhotoManager({ eventId, activeSubTab, onSubTabChange }: 
                                           <button
                                             type="button"
                                             onClick={() => {
-                                              const curr = parseInt(settings[`${prefix}_border_radius`] ?? settings[`${fallbackPrefix}_border_radius`] ?? (isFondoTarget ? '0' : '24'));
+                                              const curr = parseInt(settings[`${prefix}_border_radius`] ?? (hasSeparateFallback ? settings[`${fallbackPrefix}_border_radius`] : undefined) ?? String(defaultPanelRadius));
                                               const nextVal = Math.max(0, curr - 2);
                                               updateSetting(`${prefix}_border_radius`, nextVal);
-                                              updateSetting(`${fallbackPrefix}_border_radius`, nextVal);
+                                              if (hasSeparateFallback) updateSetting(`${fallbackPrefix}_border_radius`, nextVal);
                                             }}
                                             className="w-8 h-full flex items-center justify-center border-r shrink-0 cursor-pointer"
                                             style={{ backgroundColor: 'var(--bg-card)', borderColor: 'var(--border-color)', color: 'var(--primary-accent)' }}
@@ -1600,11 +1703,11 @@ export default function PhotoManager({ eventId, activeSubTab, onSubTabChange }: 
                                               type="number"
                                               min={0}
                                               max={50}
-                                              value={settings[`${prefix}_border_radius`] ?? settings[`${fallbackPrefix}_border_radius`] ?? (isFondoTarget ? 0 : 24)}
+                                              value={settings[`${prefix}_border_radius`] ?? (hasSeparateFallback ? settings[`${fallbackPrefix}_border_radius`] : undefined) ?? defaultPanelRadius}
                                               onChange={(e) => {
                                                 const nextVal = parseInt(e.target.value) || 0;
                                                 updateSetting(`${prefix}_border_radius`, nextVal);
-                                                updateSetting(`${fallbackPrefix}_border_radius`, nextVal);
+                                                if (hasSeparateFallback) updateSetting(`${fallbackPrefix}_border_radius`, nextVal);
                                               }}
                                               className="w-full h-full text-center bg-transparent outline-none font-bold text-xs"
                                               style={{ color: 'var(--text-main)' }}
@@ -1614,10 +1717,10 @@ export default function PhotoManager({ eventId, activeSubTab, onSubTabChange }: 
                                           <button
                                             type="button"
                                             onClick={() => {
-                                              const curr = parseInt(settings[`${prefix}_border_radius`] ?? settings[`${fallbackPrefix}_border_radius`] ?? (isFondoTarget ? '0' : '24'));
+                                              const curr = parseInt(settings[`${prefix}_border_radius`] ?? (hasSeparateFallback ? settings[`${fallbackPrefix}_border_radius`] : undefined) ?? String(defaultPanelRadius));
                                               const nextVal = Math.min(50, curr + 2);
                                               updateSetting(`${prefix}_border_radius`, nextVal);
-                                              updateSetting(`${fallbackPrefix}_border_radius`, nextVal);
+                                              if (hasSeparateFallback) updateSetting(`${fallbackPrefix}_border_radius`, nextVal);
                                             }}
                                             className="w-8 h-full flex items-center justify-center border-l shrink-0 cursor-pointer"
                                             style={{ backgroundColor: 'var(--bg-card)', borderColor: 'var(--border-color)', color: 'var(--primary-accent)' }}
@@ -1636,25 +1739,21 @@ export default function PhotoManager({ eventId, activeSubTab, onSubTabChange }: 
                                           <label className="relative flex items-center cursor-pointer shrink-0 select-none">
                                             <input
                                               type="checkbox"
-                                              checked={
-                                                isFondoTarget
-                                                  ? (settings.screen_glass_enabled ?? settings.welcome_screen_glass_enabled ?? false)
-                                                  : (settings.container_glass_enabled ?? settings.welcome_card_glass_enabled ?? true)
-                                              }
+                                              checked={currentGlassEnabled}
                                               onChange={(e) => {
                                                 updateSetting(`${prefix}_glass_enabled`, e.target.checked);
-                                                updateSetting(`${fallbackPrefix}_glass_enabled`, e.target.checked);
+                                                if (hasSeparateFallback) updateSetting(`${fallbackPrefix}_glass_enabled`, e.target.checked);
                                               }}
                                               className="sr-only peer"
                                             />
                                             <div
                                               className="w-4 h-4 rounded border flex items-center justify-center transition-all peer-checked:border-[var(--primary-accent)] peer-checked:bg-[var(--primary-accent)]"
                                               style={{
-                                                borderColor: (isFondoTarget ? (settings.screen_glass_enabled ?? settings.welcome_screen_glass_enabled ?? false) : (settings.container_glass_enabled ?? settings.welcome_card_glass_enabled ?? true)) ? 'var(--primary-accent)' : 'var(--border-color)',
-                                                backgroundColor: (isFondoTarget ? (settings.screen_glass_enabled ?? settings.welcome_screen_glass_enabled ?? false) : (settings.container_glass_enabled ?? settings.welcome_card_glass_enabled ?? true)) ? 'var(--primary-accent)' : 'var(--bg-card)',
+                                                borderColor: currentGlassEnabled ? 'var(--primary-accent)' : 'var(--border-color)',
+                                                backgroundColor: currentGlassEnabled ? 'var(--primary-accent)' : 'var(--bg-card)',
                                               }}
                                             >
-                                              {(isFondoTarget ? (settings.screen_glass_enabled ?? settings.welcome_screen_glass_enabled ?? false) : (settings.container_glass_enabled ?? settings.welcome_card_glass_enabled ?? true)) && (
+                                              {currentGlassEnabled && (
                                                 <Check size={11} className="text-white stroke-[3]" />
                                               )}
                                             </div>
@@ -1663,7 +1762,7 @@ export default function PhotoManager({ eventId, activeSubTab, onSubTabChange }: 
 
                                         <div
                                           className={`flex items-center h-9 rounded-xl border px-3 transition-opacity ${
-                                            !(isFondoTarget ? (settings.screen_glass_enabled ?? settings.welcome_screen_glass_enabled ?? false) : (settings.container_glass_enabled ?? settings.welcome_card_glass_enabled ?? true)) ? 'opacity-40 pointer-events-none' : ''
+                                            !currentGlassEnabled ? 'opacity-40 pointer-events-none' : ''
                                           }`}
                                           style={{
                                             backgroundColor: 'var(--bg-app)',
@@ -1675,11 +1774,11 @@ export default function PhotoManager({ eventId, activeSubTab, onSubTabChange }: 
                                             min="0"
                                             max="100"
                                             step="1"
-                                            value={settings[`${prefix}_bg_opacity`] ?? settings[`${fallbackPrefix}_bg_opacity`] ?? (isFondoTarget ? 100 : 75)}
+                                            value={settings[`${prefix}_bg_opacity`] ?? (hasSeparateFallback ? settings[`${fallbackPrefix}_bg_opacity`] : undefined) ?? defaultPanelOpacity}
                                             onChange={(e) => {
                                               const nextVal = parseInt(e.target.value);
                                               updateSetting(`${prefix}_bg_opacity`, nextVal);
-                                              updateSetting(`${fallbackPrefix}_bg_opacity`, nextVal);
+                                              if (hasSeparateFallback) updateSetting(`${fallbackPrefix}_bg_opacity`, nextVal);
                                             }}
                                             className="w-full accent-[var(--primary-accent)] cursor-pointer h-1.5 bg-gray-300 dark:bg-gray-700 rounded-lg appearance-none"
                                           />
@@ -1693,41 +1792,74 @@ export default function PhotoManager({ eventId, activeSubTab, onSubTabChange }: 
                               {/* COLUMNA DERECHA: BOTONES (NORMAL / SOBRE) */}
                               <div className="rounded-2xl p-3 border space-y-3 shadow-sm flex flex-col justify-between" style={{ backgroundColor: 'var(--bg-card)', borderColor: 'var(--border-color)' }}>
                                 <div>
-                                  <div className="pb-2 border-b flex items-center justify-between gap-2" style={{ borderColor: 'var(--border-color)' }}>
+                                  <div className="pb-2 border-b flex flex-wrap items-center justify-between gap-2" style={{ borderColor: 'var(--border-color)' }}>
                                     <div className="flex items-center gap-2">
                                       <MousePointerClick size={20} style={{ color: 'var(--primary-accent)' }} className="shrink-0" />
                                       <div className="flex flex-col leading-tight">
                                         <h3 className="text-xs font-extrabold uppercase tracking-wider" style={{ color: 'var(--text-main)' }}>
-                                          Botones ({buttonState === 'hover' ? 'Sobre' : 'Normal'})
+                                          Botones ({buttonTarget === 'barra' ? 'Barra' : 'Mensaje'} · {buttonState === 'hover' ? 'Sobre' : 'Normal'})
                                         </h3>
                                         <span className="text-[10px] font-semibold opacity-75 mt-0.5" style={{ color: 'var(--text-muted)' }}>
-                                          Estilos y efectos de botón
+                                          {buttonTarget === 'barra' ? 'Botones de la barra de cámara' : 'Botones de contenedores de mensaje'}
                                         </span>
                                       </div>
                                     </div>
 
-                                    {/* PESTAÑAS NORMAL / SOBRE */}
-                                    <div className="botab-container" style={{ backgroundColor: 'var(--bg-app)', borderColor: 'var(--border-color)' }}>
-                                      {[
-                                        { id: 'normal', label: 'Normal' },
-                                        { id: 'hover', label: 'Sobre' },
-                                      ].map((modeItem) => {
-                                        const isModeActive = buttonState === modeItem.id;
-                                        return (
-                                          <button
-                                            key={modeItem.id}
-                                            type="button"
-                                            onClick={() => setButtonState(modeItem.id as any)}
-                                            className="botab-item"
-                                            style={{
-                                              backgroundColor: isModeActive ? 'var(--primary-accent)' : 'transparent',
-                                              color: isModeActive ? '#ffffff' : 'var(--text-muted)',
-                                            }}
-                                          >
-                                            {modeItem.label}
-                                          </button>
-                                        );
-                                      })}
+                                    <div className="flex items-center gap-1.5">
+                                      {/* PESTAÑAS MENSAJE / BARRA */}
+                                      <div className="botab-container" style={{ backgroundColor: 'var(--bg-app)', borderColor: 'var(--border-color)' }}>
+                                        {[
+                                          { id: 'mensaje', label: 'Mensaje' },
+                                          { id: 'barra', label: 'Barra' },
+                                        ].map((bTarget) => {
+                                          const isBTargetActive = buttonTarget === bTarget.id;
+                                          return (
+                                            <button
+                                              key={bTarget.id}
+                                              type="button"
+                                              onClick={() => {
+                                                setButtonTarget(bTarget.id as any);
+                                                if (bTarget.id === 'barra') {
+                                                  setPreviewView('camera');
+                                                } else if (previewView === 'camera') {
+                                                  setPreviewView('welcome');
+                                                }
+                                              }}
+                                              className="botab-item"
+                                              style={{
+                                                backgroundColor: isBTargetActive ? 'var(--primary-accent)' : 'transparent',
+                                                color: isBTargetActive ? '#ffffff' : 'var(--text-muted)',
+                                              }}
+                                            >
+                                              {bTarget.label}
+                                            </button>
+                                          );
+                                        })}
+                                      </div>
+
+                                      {/* PESTAÑAS NORMAL / SOBRE */}
+                                      <div className="botab-container" style={{ backgroundColor: 'var(--bg-app)', borderColor: 'var(--border-color)' }}>
+                                        {[
+                                          { id: 'normal', label: 'Normal' },
+                                          { id: 'hover', label: 'Sobre' },
+                                        ].map((modeItem) => {
+                                          const isModeActive = buttonState === modeItem.id;
+                                          return (
+                                            <button
+                                              key={modeItem.id}
+                                              type="button"
+                                              onClick={() => setButtonState(modeItem.id as any)}
+                                              className="botab-item"
+                                              style={{
+                                                backgroundColor: isModeActive ? 'var(--primary-accent)' : 'transparent',
+                                                color: isModeActive ? '#ffffff' : 'var(--text-muted)',
+                                              }}
+                                            >
+                                              {modeItem.label}
+                                            </button>
+                                          );
+                                        })}
+                                      </div>
                                     </div>
                                   </div>
 
@@ -3146,7 +3278,10 @@ export default function PhotoManager({ eventId, activeSubTab, onSubTabChange }: 
                           const bgType = settings[bgTypeKey] || (isFondoTarget ? (settings.precarga_bg_type || 'color') : 'color');
                           const videoRotate = !!settings[videoRotateKey];
 
-                          const buttonPrefix = buttonState === 'hover' ? 'button_hover' : 'button';
+                          const buttonPrefix =
+                            buttonTarget === 'barra'
+                              ? (buttonState === 'hover' ? 'bar_button_hover' : 'bar_button')
+                              : (buttonState === 'hover' ? 'button_hover' : 'button');
                           const buttonImageKey = `${buttonPrefix}_image_url`;
                           const buttonBgTypeKey = `${buttonPrefix}_bg_type`;
                           const buttonVideoRotateKey = `${buttonPrefix}_video_rotate`;
@@ -3515,41 +3650,74 @@ export default function PhotoManager({ eventId, activeSubTab, onSubTabChange }: 
                               {/* COLUMNA DERECHA: BOTONES (NORMAL / SOBRE) */}
                               <div className="rounded-2xl p-3 border space-y-3 shadow-sm flex flex-col justify-between" style={{ backgroundColor: 'var(--bg-card)', borderColor: 'var(--border-color)' }}>
                                 <div>
-                                  <div className="pb-2 border-b flex items-center justify-between gap-2" style={{ borderColor: 'var(--border-color)' }}>
+                                  <div className="pb-2 border-b flex flex-wrap items-center justify-between gap-2" style={{ borderColor: 'var(--border-color)' }}>
                                     <div className="flex items-center gap-2">
                                       <MousePointerClick size={20} style={{ color: 'var(--primary-accent)' }} className="shrink-0" />
                                       <div className="flex flex-col leading-tight">
                                         <h3 className="text-xs font-extrabold uppercase tracking-wider" style={{ color: 'var(--text-main)' }}>
-                                          Botones ({buttonState === 'hover' ? 'Sobre' : 'Normal'})
+                                          Botones ({buttonTarget === 'barra' ? 'Barra' : 'Mensaje'} · {buttonState === 'hover' ? 'Sobre' : 'Normal'})
                                         </h3>
                                         <span className="text-[10px] font-semibold opacity-75 mt-0.5" style={{ color: 'var(--text-muted)' }}>
-                                          Estilos y efectos de botón
+                                          {buttonTarget === 'barra' ? 'Botones de la barra de cámara' : 'Botones de contenedores de mensaje'}
                                         </span>
                                       </div>
                                     </div>
 
-                                    {/* PESTAÑAS NORMAL / SOBRE */}
-                                    <div className="botab-container" style={{ backgroundColor: 'var(--bg-app)', borderColor: 'var(--border-color)' }}>
-                                      {[
-                                        { id: 'normal', label: 'Normal' },
-                                        { id: 'hover', label: 'Sobre' },
-                                      ].map((modeItem) => {
-                                        const isModeActive = buttonState === modeItem.id;
-                                        return (
-                                          <button
-                                            key={modeItem.id}
-                                            type="button"
-                                            onClick={() => setButtonState(modeItem.id as any)}
-                                            className="botab-item"
-                                            style={{
-                                              backgroundColor: isModeActive ? 'var(--primary-accent)' : 'transparent',
-                                              color: isModeActive ? '#ffffff' : 'var(--text-muted)',
-                                            }}
-                                          >
-                                            {modeItem.label}
-                                          </button>
-                                        );
-                                      })}
+                                    <div className="flex items-center gap-1.5">
+                                      {/* PESTAÑAS MENSAJE / BARRA */}
+                                      <div className="botab-container" style={{ backgroundColor: 'var(--bg-app)', borderColor: 'var(--border-color)' }}>
+                                        {[
+                                          { id: 'mensaje', label: 'Mensaje' },
+                                          { id: 'barra', label: 'Barra' },
+                                        ].map((bTarget) => {
+                                          const isBTargetActive = buttonTarget === bTarget.id;
+                                          return (
+                                            <button
+                                              key={bTarget.id}
+                                              type="button"
+                                              onClick={() => {
+                                                setButtonTarget(bTarget.id as any);
+                                                if (bTarget.id === 'barra') {
+                                                  setPreviewView('camera');
+                                                } else if (previewView === 'camera') {
+                                                  setPreviewView('welcome');
+                                                }
+                                              }}
+                                              className="botab-item"
+                                              style={{
+                                                backgroundColor: isBTargetActive ? 'var(--primary-accent)' : 'transparent',
+                                                color: isBTargetActive ? '#ffffff' : 'var(--text-muted)',
+                                              }}
+                                            >
+                                              {bTarget.label}
+                                            </button>
+                                          );
+                                        })}
+                                      </div>
+
+                                      {/* PESTAÑAS NORMAL / SOBRE */}
+                                      <div className="botab-container" style={{ backgroundColor: 'var(--bg-app)', borderColor: 'var(--border-color)' }}>
+                                        {[
+                                          { id: 'normal', label: 'Normal' },
+                                          { id: 'hover', label: 'Sobre' },
+                                        ].map((modeItem) => {
+                                          const isModeActive = buttonState === modeItem.id;
+                                          return (
+                                            <button
+                                              key={modeItem.id}
+                                              type="button"
+                                              onClick={() => setButtonState(modeItem.id as any)}
+                                              className="botab-item"
+                                              style={{
+                                                backgroundColor: isModeActive ? 'var(--primary-accent)' : 'transparent',
+                                                color: isModeActive ? '#ffffff' : 'var(--text-muted)',
+                                              }}
+                                            >
+                                              {modeItem.label}
+                                            </button>
+                                          );
+                                        })}
+                                      </div>
                                     </div>
                                   </div>
 

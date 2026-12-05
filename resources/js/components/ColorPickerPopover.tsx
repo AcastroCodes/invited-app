@@ -62,6 +62,23 @@ export const ColorPickerPopover: React.FC<ColorPickerPopoverProps> = ({
   const isGradientValue = allowGradient && safeValue.includes('gradient');
   const [mode, setMode] = useState<'solid' | 'gradient'>(isGradientValue ? 'gradient' : 'solid');
 
+  // Helper to ensure native <input type="color"> always receives a valid 7-char #RRGGBB hex
+  const toHex6 = (val: string): string => {
+    if (!val || val === 'transparent') return '#ffffff';
+    const trimmed = val.trim();
+    if (trimmed.startsWith('#')) {
+      let hex = trimmed.slice(1);
+      if (hex.length === 3) hex = hex.split('').map((c) => c + c).join('');
+      if (hex.length >= 6) return `#${hex.slice(0, 6)}`;
+    }
+    const rgbMatch = trimmed.match(/rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)/i);
+    if (rgbMatch) {
+      const toHex = (n: string) => Math.max(0, Math.min(255, parseInt(n, 10) || 0)).toString(16).padStart(2, '0');
+      return `#${toHex(rgbMatch[1])}${toHex(rgbMatch[2])}${toHex(rgbMatch[3])}`;
+    }
+    return '#212121';
+  };
+
   // Helper to extract first solid color or resolve CSS variables to HEX
   const getSolidFallback = (val: string) => {
     if (!val) return '#212121';
@@ -479,7 +496,7 @@ export const ColorPickerPopover: React.FC<ColorPickerPopoverProps> = ({
                   <div className="flex items-center gap-1.5 p-1 rounded-md border" style={{ backgroundColor: 'var(--bg-app)', borderColor: 'var(--border-color)' }}>
                     <input
                       type="color"
-                      value={solidColor === 'transparent' ? '#ffffff' : solidColor}
+                      value={toHex6(solidColor)}
                       onChange={(e) => handleSolidChange(e.target.value)}
                       className="h-5 w-5 rounded cursor-pointer bg-transparent border-0 shrink-0 p-0"
                     />

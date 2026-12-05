@@ -10,7 +10,7 @@ class EventController extends Controller
 {
     public function index()
     {
-        return response()->json(Event::with('partner.user')->orderBy('created_at', 'desc')->get());
+        return response()->json(Event::with('partner.user')->orderBy('id', 'desc')->get());
     }
 
     public function store(Request $request)

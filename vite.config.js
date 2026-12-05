@@ -7,6 +7,8 @@ import basicSsl from '@vitejs/plugin-basic-ssl';
 export default defineConfig(({ mode }) => {
     const env = loadEnv(mode, process.cwd());
     const devDomain = env.VITE_DEV_DOMAIN || 'localhost';
+    const laravelPort = process.env.LARAVEL_PORT || env.LARAVEL_PORT || '8081';
+    const vitePort = process.env.VITE_PORT || '5173';
 
     return {
         plugins: [
@@ -22,20 +24,20 @@ export default defineConfig(({ mode }) => {
             host: '0.0.0.0',
             https: true,
             cors: true,
-            strictPort: true,
+            strictPort: false,
+            hmr: {
+                host: 'localhost',
+            },
             headers: {
                 'Cross-Origin-Opener-Policy': 'same-origin',
                 'Cross-Origin-Embedder-Policy': 'require-corp',
             },
-            hmr: {
-                host: devDomain,
-            },
             proxy: {
-                '/api': `http://127.0.0.1:8081`,
-                '/sanctum': `http://127.0.0.1:8081`,
-                '/storage': `http://127.0.0.1:8081`,
+                '/api': `http://127.0.0.1:${laravelPort}`,
+                '/sanctum': `http://127.0.0.1:${laravelPort}`,
+                '/storage': `http://127.0.0.1:${laravelPort}`,
                 '^/(?!(resources|node_modules|@vite|@react-refresh|vendor))': {
-                    target: `http://127.0.0.1:8081`,
+                    target: `http://127.0.0.1:${laravelPort}`,
                     changeOrigin: true,
                     xfwd: true,
                 },
