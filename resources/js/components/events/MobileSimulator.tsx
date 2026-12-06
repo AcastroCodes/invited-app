@@ -25,7 +25,11 @@ import {
     Tv,
     MapPin,
     UserPlus,
-    SwitchCamera
+    SwitchCamera,
+    Download,
+    Send,
+    Share2,
+    RotateCcw
 } from "lucide-react";
 
 interface MobileSimulatorProps {
@@ -611,7 +615,7 @@ export default function MobileSimulator({
     const isScreenGlass = settings.screen_glass_enabled ?? settings.welcome_screen_glass_enabled ?? false;
     const screenBgColor = settings.screen_bg_color || settings.welcome_screen_bg_color || "#0a0a0a";
     const screenBgOpacity = settings.screen_bg_opacity ?? settings.welcome_screen_bg_opacity ?? 100;
-    const isScreenMediaView = ["welcome", "gps", "registro", "gallery"].includes(previewView);
+    const isScreenMediaView = ["welcome", "gps", "registro", "share", "gallery"].includes(previewView);
 
     const screenOverlayBg = !isScreenGlass
         ? 'transparent'
@@ -1988,35 +1992,18 @@ export default function MobileSimulator({
                             </div>
                         </div>
 
-                        {/* Top Controls: Two separated pills */}
-                        <div className="w-full flex justify-between pt-2 px-2 z-30">
-                            {/* Left Pill (Atrás, Huella) */}
+                        {/* Top Controls: Botón de regresar (cambia a la izquierda si el logo del evento está arriba a la derecha) */}
+                        <div className={`w-full flex ${eventCfg.show && eventCfg.style.top !== undefined && eventCfg.style.right !== undefined ? 'justify-start' : 'justify-end'} pt-2 px-2 z-30`}>
                             <div
-                                className="flex flex-row backdrop-blur-md border shadow-2xl overflow-hidden border-white/10 px-2 items-center justify-center h-[28px]"
+                                className="w-7 h-7 flex items-center justify-center backdrop-blur-md border border-white/15 shadow-lg cursor-pointer active:scale-95 transition-transform"
                                 style={{
                                     ...getContainerStyles(),
-                                    opacity: 0.75,
                                     borderRadius: "10px",
+                                    ...barBtnStyle,
                                 }}
+                                title="Regresar"
                             >
-                                <div className="p-1 aspect-square flex items-center justify-center text-white"><ArrowLeft size={8} /></div>
-                                <div className="bg-white/10 w-px h-4 mx-0.5 my-auto" />
-                                <div className="p-1 aspect-square flex items-center justify-center text-white"><Fingerprint size={8} /></div>
-                            </div>
-
-                            {/* Right Pill (Timer) */}
-                            <div
-                                className="flex flex-row backdrop-blur-md border shadow-2xl overflow-hidden border-white/10 px-2.5 items-center justify-center h-[28px]"
-                                style={{
-                                    ...getContainerStyles(),
-                                    opacity: 0.75,
-                                    borderRadius: "10px",
-                                }}
-                            >
-                                <div className="p-0.5 flex flex-col items-center justify-center text-white">
-                                    <Timer size={9} />
-                                    <span className="text-[5px] font-black uppercase mt-[1px]">OFF</span>
-                                </div>
+                                <ArrowLeft size={14} style={hasBarBtnStyle ? barBtnIconStyle : { color: "#ffffff" }} />
                             </div>
                         </div>
 
@@ -2232,10 +2219,269 @@ export default function MobileSimulator({
                     );
                 })()}
 
+                {/* ===== VISTA COMPARTIR (MODAL SOBRE CÁMARA / GALERÍA) ===== */}
+                {previewView === "share" && (() => {
+                    const accentBg = settings.button_bg_color || settings.global_button_bg || "#6366F1";
+                    const textFont = settings.global_text_font_family || "Inter";
+                    const titleFont = settings.welcome_title_font_family || settings.global_title_font_family || "Inter";
+
+                    return (
+                    <div className="absolute inset-0 z-30 flex flex-col justify-center p-2.5 overflow-hidden">
+                        {/* Fondo simulado de Cámara/Galería detrás del modal */}
+                        <div
+                            className="absolute inset-0 bg-cover bg-center"
+                            style={{
+                                backgroundColor: "#111",
+                                backgroundImage: "linear-gradient(180deg, #131038 0%, #1c1566 40%, #2b1bd7 100%)",
+                            }}
+                        />
+                        <div className="absolute inset-0 bg-black/55 backdrop-blur-md" />
+
+                        {/* Modal de Compartir */}
+                        <div
+                            className="relative z-20 w-full max-h-full flex flex-col overflow-hidden border border-white/20 shadow-2xl"
+                            style={{
+                                ...getContainerStyles(),
+                                borderRadius: "20px",
+                            }}
+                        >
+                            {/* 1. Arriba: Foto tomada */}
+                            <div className="relative w-full h-[215px] shrink-0 overflow-hidden bg-black">
+                                <img
+                                    src="/images/global-bg-vertical.jpg"
+                                    alt="Foto tomada"
+                                    className="w-full h-full object-cover"
+                                />
+                                <div className="absolute inset-0 bg-gradient-to-t from-black/50 via-transparent to-black/25 pointer-events-none" />
+                                <div className="absolute top-2 right-2 w-6 h-6 rounded-full bg-black/50 backdrop-blur-md border border-white/20 flex items-center justify-center text-white text-[10px] font-bold cursor-pointer">
+                                    ✕
+                                </div>
+                            </div>
+
+                            {/* 2. Debajo: Comentarios + Escribir comentario */}
+                            <div
+                                className="flex-1 flex flex-col gap-1.5 p-2.5 overflow-hidden"
+                                style={{ fontFamily: textFont }}
+                            >
+                                <span
+                                    className="text-[9px] font-extrabold uppercase tracking-wider text-white/80"
+                                    style={{ fontFamily: titleFont }}
+                                >
+                                    Comentarios
+                                </span>
+
+                                {/* Lista de comentarios de muestra */}
+                                <div className="flex-1 space-y-1 overflow-y-auto pr-0.5 text-[8px] text-white/85">
+                                    <div className="px-2 py-1 rounded-lg bg-white/10 border border-white/10">
+                                        <span className="font-bold text-white">Ana:</span> ¡Qué gran recuerdo del evento!
+                                    </div>
+                                    <div className="px-2 py-1 rounded-lg bg-white/10 border border-white/10">
+                                        <span className="font-bold text-white">Carlos:</span> ¡Súper foto!
+                                    </div>
+                                </div>
+
+                                {/* Campo para escribir comentario */}
+                                <div className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-black/35 border border-white/15">
+                                    <MessageCircle size={11} className="text-white/70 shrink-0" />
+                                    <span className="text-[8px] text-white/65 truncate">
+                                        Escribe un comentario...
+                                    </span>
+                                </div>
+                            </div>
+
+                            {/* 3. Abajo: Botones Guardar, Enviar, Compartir (con estilo de Configuración General -> Botones) */}
+                            <div className="px-2.5 pb-2.5 pt-1 grid grid-cols-3 gap-1.5 shrink-0">
+                                {(() => {
+                                    const modalBtnStyle: React.CSSProperties = {
+                                        ...defaultButtonStyles(),
+                                        fontSize: "8px",
+                                    };
+                                    return (
+                                        <>
+                                            <button
+                                                type="button"
+                                                className="flex items-center justify-center gap-1 py-1.5 px-1 cursor-pointer active:scale-95 transition-transform"
+                                                style={modalBtnStyle}
+                                            >
+                                                <Download size={10} />
+                                                <span>Guardar</span>
+                                            </button>
+                                            <button
+                                                type="button"
+                                                className="flex items-center justify-center gap-1 py-1.5 px-1 font-extrabold cursor-pointer active:scale-95 transition-transform"
+                                                style={modalBtnStyle}
+                                            >
+                                                <Send size={10} />
+                                                <span>Enviar</span>
+                                            </button>
+                                            <button
+                                                type="button"
+                                                className="flex items-center justify-center gap-1 py-1.5 px-1 cursor-pointer active:scale-95 transition-transform"
+                                                style={modalBtnStyle}
+                                            >
+                                                <Share2 size={10} />
+                                                <span>Compartir</span>
+                                            </button>
+                                        </>
+                                    );
+                                })()}
+                            </div>
+                        </div>
+                    </div>
+                    );
+                })()}
+
                 {/* ===== VISTA GALERÍA ===== */}
                 {previewView === "gallery" && (() => {
                     const eventCfg = getLogoConfig('event', 'gallery');
                     const partnerCfg = getLogoConfig('partner', 'gallery');
+
+                    const barUseMedia = settings.bar_use_media ?? true;
+                    const rawBarImg = barUseMedia ? (settings.bar_image_url || '') : '';
+                    const barMediaUrl = rawBarImg
+                        ? (String(rawBarImg).startsWith('data:') || String(rawBarImg).startsWith('http') || String(rawBarImg).startsWith('/')
+                            ? rawBarImg
+                            : `/storage/${rawBarImg}`)
+                        : '';
+                    const barBgType = settings.bar_bg_type || 'color';
+                    const isBarVideo = !!barMediaUrl && (barBgType === 'video' || String(barMediaUrl).startsWith('data:video') || /\.(mp4|webm|ogg|mov)$/i.test(String(barMediaUrl)));
+                    const isBarImage = !!barMediaUrl && !isBarVideo;
+                    const barIsGlass = settings.bar_glass_enabled ?? false;
+                    const barBgColor = settings.bar_bg_color || '#ffffff';
+                    const barBgOpacity = settings.bar_bg_opacity ?? 100;
+                    const barBorderRadius = settings.bar_border_radius ?? 8;
+                    const barBorderWidth = settings.bar_border_width ?? 0;
+                    const barBorderStyle = settings.bar_border_style || 'solid';
+                    const barBorderColor = settings.bar_border_color || '#E07A5F';
+                    const barShadowBlur = settings.bar_shadow_blur ?? 0;
+                    const barShadowColor = settings.bar_shadow_color || 'rgba(0,0,0,0.08)';
+                    const barShadowX = settings.bar_shadow_offset_x ?? 0;
+                    const barShadowY = settings.bar_shadow_offset_y ?? -4;
+                    const hasCustomShadow =
+                        settings.bar_shadow_blur !== undefined ||
+                        settings.bar_shadow_offset_x !== undefined ||
+                        settings.bar_shadow_offset_y !== undefined;
+                    const barGradientCss = barBgType === 'gradient' && settings.bar_gradient_data
+                        ? activeGenerateGradient(settings.bar_gradient_data)
+                        : undefined;
+                    const barSolidBg = (isBarImage || isBarVideo)
+                        ? (barIsGlass ? applyColorOpacity(barBgColor, barBgOpacity, 0.4) : 'transparent')
+                        : (barBgType === 'gradient'
+                            ? undefined
+                            : applyColorOpacity(barBgColor, barBgOpacity, barIsGlass ? 0.4 : 1));
+
+                    const isDarkBar = (() => {
+                        if (isBarVideo || isBarImage) return true;
+                        const targetColor = barGradientCss
+                            ? (barGradientCss.match(/(#[a-fA-F0-9]{3,8}|rgba?\([^)]+\))/)?.[1] || barBgColor)
+                            : barBgColor;
+                        if (!targetColor || targetColor === 'transparent') return true;
+                        const trimmed = targetColor.trim();
+                        let r = 255, g = 255, b = 255, a = 1;
+                        if (trimmed.startsWith('#')) {
+                            let hex = trimmed.slice(1);
+                            if (hex.length === 3 || hex.length === 4) hex = hex.split('').map((c: string) => c + c).join('');
+                            r = parseInt(hex.slice(0, 2), 16) || 0;
+                            g = parseInt(hex.slice(2, 4), 16) || 0;
+                            b = parseInt(hex.slice(4, 6), 16) || 0;
+                            if (hex.length >= 8) a = (parseInt(hex.slice(6, 8), 16) ?? 255) / 255;
+                        } else {
+                            const m = trimmed.match(/rgba?\(\s*([\d.]+)\s*,\s*([\d.]+)\s*,\s*([\d.]+)(?:\s*,\s*([\d.]+))?\s*\)/i);
+                            if (m) {
+                                r = parseFloat(m[1]);
+                                g = parseFloat(m[2]);
+                                b = parseFloat(m[3]);
+                                if (m[4] !== undefined) a = parseFloat(m[4]);
+                            }
+                        }
+                        const effectiveOpacity = a * ((parseFloat(String(barBgOpacity)) || 100) / 100) * (barIsGlass ? 0.4 : 1);
+                        if (effectiveOpacity < 0.35) return true;
+                        const luminance = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+                        return luminance < 0.55;
+                    })();
+                    const dockIconColor = isDarkBar ? '#f8fafc' : '#374151';
+                    const dockTextColor = isDarkBar ? '#ffffff' : '#1f2937';
+                    const barBtnPrefix = previewButtonState === 'hover' ? 'bar_button_hover' : 'bar_button';
+                    const barBtnShowText = settings.bar_button_show_text ?? true;
+                    const barBtnTextPos = settings.bar_button_text_position || 'bottom';
+                    const barBtnActiveIconColor = settings[`${barBtnPrefix}_icon_color`] || settings.bar_button_icon_color || dockIconColor;
+                    const barBtnIconStrokeActive = settings[`${barBtnPrefix}_icon_stroke_active`] ?? settings.bar_button_icon_stroke_active;
+                    const barBtnIconStrokeColor = settings[`${barBtnPrefix}_icon_stroke_color`] || settings.bar_button_icon_stroke_color || '#000000';
+                    const barBtnIconStrokeWidth = settings[`${barBtnPrefix}_icon_stroke_width`] || settings.bar_button_icon_stroke_width || '1';
+                    const barBtnIconShadowActive = settings[`${barBtnPrefix}_icon_shadow_active`] ?? settings.bar_button_icon_shadow_active;
+                    const barBtnIconShadowColor = settings[`${barBtnPrefix}_icon_shadow_color`] || settings.bar_button_icon_shadow_color || '#000000';
+                    const barBtnIconShadowBlur = settings[`${barBtnPrefix}_icon_shadow_blur`] || settings.bar_button_icon_shadow_blur || '4';
+                    const barBtnIconFilter = [
+                        barBtnIconStrokeActive ? `drop-shadow(0 0 ${barBtnIconStrokeWidth}px ${barBtnIconStrokeColor})` : '',
+                        barBtnIconShadowActive ? `drop-shadow(0 0 ${barBtnIconShadowBlur}px ${barBtnIconShadowColor})` : '',
+                    ]
+                        .filter(Boolean)
+                        .join(' ') || undefined;
+                    const barBtnIconStyle: React.CSSProperties = {
+                        color: barBtnActiveIconColor,
+                        filter: barBtnIconFilter,
+                    };
+                    const barBtnStrokeActive = settings[`${barBtnPrefix}_stroke_active`] ?? settings.bar_button_stroke_active;
+                    const barBtnStrokeColor = settings[`${barBtnPrefix}_stroke_color`] || settings.bar_button_stroke_color || '#000000';
+                    const barBtnStrokeWidth = settings[`${barBtnPrefix}_stroke_width`] || settings.bar_button_stroke_width || '1';
+                    const barBtnTextAboveBorder = settings[`${barBtnPrefix}_text_above_border`] ?? settings.bar_button_text_above_border ?? false;
+                    const barBtnShadowActive = settings[`${barBtnPrefix}_shadow_active`] ?? settings.bar_button_shadow_active;
+                    const barBtnShadowColor = settings[`${barBtnPrefix}_shadow_color`] || settings.bar_button_shadow_color || '#000000';
+                    const barBtnShadowBlur = settings[`${barBtnPrefix}_shadow_blur`] || settings.bar_button_shadow_blur || '4';
+                    const barBtnLabelStyle: React.CSSProperties = {
+                        color: settings[`${barBtnPrefix}_font_color`] || settings.bar_button_font_color || dockTextColor,
+                        fontFamily: settings.bar_button_font_family || undefined,
+                        fontSize: settings.bar_button_font_size ? `${settings.bar_button_font_size}px` : undefined,
+                        fontWeight: (settings.bar_button_font_weight as any) || undefined,
+                        fontStyle: (settings.bar_button_font_style as any) || undefined,
+                        textDecoration: settings.bar_button_text_decoration || undefined,
+                        WebkitTextStroke: barBtnStrokeActive ? `${barBtnStrokeWidth}px ${barBtnStrokeColor}` : undefined,
+                        paintOrder: barBtnTextAboveBorder ? 'stroke fill' : undefined,
+                        textShadow: barBtnShadowActive ? `0 0 ${barBtnShadowBlur}px ${barBtnShadowColor}` : undefined,
+                    };
+                    const hasBarBtnStyle =
+                        settings[`${barBtnPrefix}_bg_color`] !== undefined ||
+                        settings[`${barBtnPrefix}_gradient_data`] !== undefined ||
+                        settings[`${barBtnPrefix}_border_width`] > 0 ||
+                        settings[`${barBtnPrefix}_shadow_blur`] > 0;
+                    const barBtnStyle: React.CSSProperties = hasBarBtnStyle
+                        ? {
+                              backgroundColor:
+                                  settings[`${barBtnPrefix}_bg_type`] === 'gradient'
+                                      ? 'transparent'
+                                      : applyColorOpacity(
+                                            settings[`${barBtnPrefix}_bg_color`] || settings.bar_button_bg_color || 'transparent',
+                                            settings[`${barBtnPrefix}_bg_opacity`] ?? 100
+                                        ),
+                              backgroundImage:
+                                  settings[`${barBtnPrefix}_bg_type`] === 'gradient' && settings[`${barBtnPrefix}_gradient_data`]
+                                      ? activeGenerateGradient(settings[`${barBtnPrefix}_gradient_data`])
+                                      : undefined,
+                              borderRadius: `${settings[`${barBtnPrefix}_border_radius`] ?? settings.bar_button_border_radius ?? 10}px`,
+                              borderWidth:
+                                  (settings[`${barBtnPrefix}_border_width`] ?? 0) > 0 &&
+                                  (settings[`${barBtnPrefix}_border_style`] || 'solid') !== 'none'
+                                      ? `${settings[`${barBtnPrefix}_border_width`]}px`
+                                      : undefined,
+                              borderStyle:
+                                  (settings[`${barBtnPrefix}_border_width`] ?? 0) > 0 &&
+                                  (settings[`${barBtnPrefix}_border_style`] || 'solid') !== 'none'
+                                      ? settings[`${barBtnPrefix}_border_style`] || 'solid'
+                                      : undefined,
+                              borderColor:
+                                  (settings[`${barBtnPrefix}_border_width`] ?? 0) > 0
+                                      ? settings[`${barBtnPrefix}_border_color`] || '#E07A5F'
+                                      : undefined,
+                              boxShadow:
+                                  (settings[`${barBtnPrefix}_shadow_blur`] ?? 0) > 0 ||
+                                  (settings[`${barBtnPrefix}_shadow_offset_x`] ?? 0) !== 0 ||
+                                  (settings[`${barBtnPrefix}_shadow_offset_y`] ?? 0) !== 0
+                                      ? `${settings[`${barBtnPrefix}_shadow_offset_x`] ?? 0}px ${settings[`${barBtnPrefix}_shadow_offset_y`] ?? 0}px ${settings[`${barBtnPrefix}_shadow_blur`] ?? 0}px ${settings[`${barBtnPrefix}_shadow_color`] || '#000000'}`
+                                      : undefined,
+                              backdropFilter: settings[`${barBtnPrefix}_glass_enabled`] ? 'blur(8px)' : undefined,
+                          }
+                        : {};
+
                     return (
                     <div className="absolute inset-0 z-30 flex flex-col bg-gray-900 overflow-hidden" style={brandingStyles}>
                         {/* Logos en Galería */}
@@ -2256,34 +2502,7 @@ export default function MobileSimulator({
                             />
                         )}
 
-                        <div className="w-full h-16 relative flex items-start justify-center shrink-0">
-                            <div className="absolute inset-x-0 top-0 h-16 pointer-events-none z-20 flex items-start -scale-y-100">
-                                <svg viewBox="0 0 300 60" className="w-full h-full drop-shadow-[0_-5px_15px_rgba(0,0,0,0.3)]" preserveAspectRatio="none">
-                                    {galleryHasGradient && (
-                                        <defs>
-                                            <linearGradient id="previewGalleryDockGradient" x1="0%" y1="0%" x2="0%" y2="100%">
-                                                {galleryGradientColors.map((color, index) => (
-                                                    <stop
-                                                        key={index}
-                                                        offset={`${(index / (galleryGradientColors.length - 1)) * 100}%`}
-                                                        stopColor={color}
-                                                    />
-                                                ))}
-                                            </linearGradient>
-                                        </defs>
-                                    )}
-                                    <path
-                                        d="M 0,20 L 45,20 C 65,20 70,45 85,45 L 215,45 C 230,45 235,20 255,20 L 300,20 L 300,60 L 0,60 Z"
-                                        fill={galleryDockFill}
-                                        opacity="0.85"
-                                        stroke="rgba(255,255,255,0.2)"
-                                        strokeWidth="2"
-                                    />
-                                </svg>
-                            </div>
-                        </div>
-
-                        <div className="flex-1 w-full px-2 overflow-hidden flex flex-col relative z-0 pt-2">
+                        <div className="flex-1 w-full px-2 overflow-hidden flex flex-col relative z-0 pt-14">
                             <div className="grid grid-cols-2 gap-2 h-full pb-16">
                                 <div className="rounded-xl overflow-hidden relative shadow-lg col-span-2" style={{ backgroundColor: settings.gallery_card_bg_color || "#2A2A2C", height: "120px" }}>
                                     <div className="absolute inset-0 bg-gradient-to-br from-black to-gray-800" />
@@ -2316,51 +2535,73 @@ export default function MobileSimulator({
                             </div>
                         </div>
 
-                        <div className="w-full h-16 absolute bottom-0 left-0 right-0 z-40 flex items-end pointer-events-none">
-                            <div className="absolute inset-x-0 bottom-0 h-16 pointer-events-none z-20">
-                                <svg viewBox="0 0 300 60" className="w-full h-full drop-shadow-2xl" preserveAspectRatio="none">
-                                    <path
-                                        d="M 0,5 L 45,5 C 65,5 70,30 85,30 L 215,30 C 230,30 235,5 255,5 L 300,5 L 300,60 L 0,60 Z"
-                                        fill={galleryDockFill}
-                                        opacity="0.85"
-                                        stroke="rgba(255,255,255,0.2)"
-                                        strokeWidth="2"
-                                    />
-                                </svg>
-                            </div>
+                        {/* Barra inferior estilo cámara sin botón foto */}
+                        <div
+                            onClick={() => onSelectElement?.('fondos', 'barra')}
+                            className={`w-full h-[48px] relative z-40 shrink-0 flex items-center px-2 overflow-hidden cursor-pointer ${barIsGlass ? 'backdrop-blur-md' : ''}`}
+                            style={{
+                                borderTopLeftRadius: `${barBorderRadius}px`,
+                                borderTopRightRadius: `${barBorderRadius}px`,
+                                backgroundColor: !(isBarImage || isBarVideo) ? (barSolidBg || '#ffffff') : undefined,
+                                backgroundImage: !isBarVideo && !isBarImage ? barGradientCss : undefined,
+                                borderTopWidth: barBorderWidth > 0 && barBorderStyle !== 'none' ? `${barBorderWidth}px` : undefined,
+                                borderTopStyle: barBorderWidth > 0 && barBorderStyle !== 'none' ? (barBorderStyle as any) : undefined,
+                                borderTopColor: barBorderWidth > 0 && barBorderStyle !== 'none' ? barBorderColor : undefined,
+                                boxShadow: hasCustomShadow
+                                    ? `${barShadowX}px ${barShadowY}px ${barShadowBlur}px ${barShadowColor}`
+                                    : '0 -4px 12px rgba(0,0,0,0.08)',
+                            }}
+                        >
+                            {isBarVideo ? (
+                                <video
+                                    key={barMediaUrl}
+                                    src={barMediaUrl}
+                                    autoPlay
+                                    loop
+                                    muted
+                                    playsInline
+                                    className={`absolute inset-0 w-full h-full object-cover pointer-events-none ${settings.bar_video_rotate ? 'scale-[2.2] rotate-90' : ''}`}
+                                />
+                            ) : isBarImage ? (
+                                <div
+                                    className="absolute inset-0 w-full h-full bg-cover bg-center pointer-events-none"
+                                    style={{ backgroundImage: `url(${barMediaUrl})` }}
+                                />
+                            ) : null}
 
-                            <div className="absolute inset-0 z-30 pointer-events-none">
-                                <div className="relative w-full h-full">
-                                    <div className="absolute top-0 bottom-0 flex justify-center items-center pointer-events-auto z-50" style={{ left: "11%", transform: "translateX(-50%)", paddingTop: "5px" }}>
-                                        <div className="relative flex flex-col items-center justify-center">
-                                            <ArrowLeft size={14} color="white" />
-                                            <span className="text-[6px] font-black text-white uppercase tracking-widest mt-0.5">Atrás</span>
-                                        </div>
-                                    </div>
-
-                                    <div className="absolute top-0 bottom-0 flex justify-center items-center pointer-events-auto z-50" style={{ left: "38%", transform: "translateX(-50%)" }}>
-                                        <div className="relative flex flex-col items-center justify-center">
-                                            <div className="w-10 h-10 rounded-full flex items-center justify-center shadow-xl bg-gradient-to-br from-orange-400 to-orange-600 mb-[2px]" style={{ transform: "translateY(-14px)" }}>
-                                                <LayoutGrid size={14} color="white" />
+                            {(isBarImage || isBarVideo) && barIsGlass && (
+                                <div
+                                    className="absolute inset-0 w-full h-full pointer-events-none backdrop-blur-md"
+                                    style={{ backgroundColor: barSolidBg }}
+                                />
+                            )}
+                            <div className="grid grid-cols-4 items-center w-full relative z-10">
+                                {[
+                                    { icon: ArrowLeft, label: 'Atrás', opacity: '' },
+                                    { icon: LayoutGrid, label: 'Todas', opacity: '' },
+                                    { icon: UserCircle, label: 'Mis Fotos', opacity: 'opacity-65' },
+                                    { icon: LayoutGrid, label: 'Vista', opacity: '' },
+                                ].map((item, idx) => {
+                                    const Icon = item.icon;
+                                    return (
+                                        <div
+                                            key={idx}
+                                            className={`flex ${barBtnTextPos === 'top' ? 'flex-col-reverse' : 'flex-col'} items-center justify-center cursor-pointer transition-transform active:scale-95 select-none ${item.opacity}`}
+                                        >
+                                            <div className="w-7 h-7 flex items-center justify-center" style={barBtnStyle}>
+                                                <Icon size={20} style={barBtnIconStyle} strokeWidth={1.8} />
                                             </div>
-                                            <span className="absolute bottom-[2px] text-[7px] font-black text-white uppercase tracking-widest" style={{ transform: "translateY(-4px)" }}>Todas</span>
+                                            {barBtnShowText && (
+                                                <span
+                                                    className={`text-[7.5px] font-bold tracking-tight ${barBtnTextPos === 'top' ? 'mb-0.5' : 'mt-0.5'}`}
+                                                    style={barBtnLabelStyle}
+                                                >
+                                                    {item.label}
+                                                </span>
+                                            )}
                                         </div>
-                                    </div>
-
-                                    <div className="absolute top-0 bottom-0 flex justify-center items-center pointer-events-auto z-50" style={{ left: "62%", transform: "translateX(-50%)", paddingTop: "5px" }}>
-                                        <div className="relative flex flex-col items-center justify-center opacity-60">
-                                            <UserCircle size={14} color="white" />
-                                            <span className="text-[6px] font-black text-white uppercase tracking-widest mt-0.5">Mis Fotos</span>
-                                        </div>
-                                    </div>
-
-                                    <div className="absolute top-0 bottom-0 flex justify-center items-center pointer-events-auto z-50" style={{ right: "11%", transform: "translateX(50%)", paddingTop: "5px" }}>
-                                        <div className="relative flex flex-col items-center justify-center">
-                                            <LayoutGrid size={14} color="white" />
-                                            <span className="text-[6px] font-black text-white uppercase tracking-widest mt-0.5">Vista</span>
-                                        </div>
-                                    </div>
-                                </div>
+                                    );
+                                })}
                             </div>
                         </div>
                     </div>

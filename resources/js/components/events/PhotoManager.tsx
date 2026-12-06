@@ -258,7 +258,7 @@ export default function PhotoManager({ eventId, activeSubTab, onSubTabChange }: 
   const [showGradientModal, setShowGradientModal] = useState(false);
 
   // Mobile app config states
-  const [mobileActiveView, setMobileActiveView] = useState<'general' | 'welcome' | 'gps' | 'registro' | 'camera' | 'gallery'>('welcome');
+  const [mobileActiveView, setMobileActiveView] = useState<'general' | 'welcome' | 'gps' | 'registro' | 'camera' | 'share' | 'gallery'>('welcome');
   const [previewView, setPreviewView] = useState<string>('welcome');
   const [activeLogoState, setActiveLogoState] = useState<'precarga' | 'qr' | 'welcome' | 'camera' | 'gallery'>('welcome');
   const [precargaLogoState, setPrecargaLogoState] = useState<'precarga' | 'qr'>('precarga');
@@ -364,7 +364,7 @@ export default function PhotoManager({ eventId, activeSubTab, onSubTabChange }: 
     setSettings((prev: any) => ({ ...prev, [key]: val }));
   };
 
-  const handleTabChange = (view: 'general' | 'welcome' | 'gps' | 'registro' | 'camera' | 'gallery') => {
+  const handleTabChange = (view: 'general' | 'welcome' | 'gps' | 'registro' | 'camera' | 'share' | 'gallery') => {
     setMobileActiveView(view);
     if (view === 'general') {
       setPreviewView('welcome');
@@ -710,7 +710,7 @@ export default function PhotoManager({ eventId, activeSubTab, onSubTabChange }: 
                 </div>
 
                 {/* BOTONES FLOTANTES INTEGRADOS CON LOS COLORES DEL PROYECTO */}
-                {['general', 'welcome', 'gps', 'registro', 'camera', 'gallery'].includes(mobileActiveView) && (
+                {['general', 'welcome', 'gps', 'registro', 'camera', 'share', 'gallery'].includes(mobileActiveView) && (
                   <div 
                     className="absolute right-2 top-2 z-50 flex flex-col gap-1.5 p-1.5 rounded-xl border shadow-2xl shrink-0 backdrop-blur-md"
                     style={{
@@ -723,6 +723,7 @@ export default function PhotoManager({ eventId, activeSubTab, onSubTabChange }: 
                       { id: 'gps', label: 'Verificación GPS', icon: MapPin },
                       { id: 'registro', label: 'Registro Asistente', icon: UserPlus },
                       { id: 'camera', label: 'Cámara', icon: Camera },
+                      { id: 'share', label: 'Compartir', icon: Share2 },
                       { id: 'gallery', label: 'Galería', icon: ImageIcon },
                     ].map((viewItem) => {
                       const Icon = viewItem.icon;
@@ -774,6 +775,7 @@ export default function PhotoManager({ eventId, activeSubTab, onSubTabChange }: 
                     { id: 'gps', label: 'GPS', icon: MapPin },
                     { id: 'registro', label: 'Registro', icon: UserPlus },
                     { id: 'camera', label: 'Cámara', icon: Camera },
+                    { id: 'share', label: 'Compartir', icon: Share2 },
                     { id: 'gallery', label: 'Galería', icon: ImageIcon },
                   ].map((tab) => {
                     const Icon = tab.icon;
