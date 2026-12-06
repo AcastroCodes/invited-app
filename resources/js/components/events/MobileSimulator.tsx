@@ -56,6 +56,7 @@ export default function MobileSimulator({
     const settings = data?.settings || {};
     const [previewCodeInput, setPreviewCodeInput] = React.useState("");
     const [galleryLogoRatio, setGalleryLogoRatio] = React.useState<number>(1);
+    const [galleryViewMode, setGalleryViewMode] = React.useState<'grid' | 'slider'>('grid');
 
     const isLandscape = previewOrientation === "horizontal";
 
@@ -1835,22 +1836,28 @@ export default function MobileSimulator({
                         ? Math.min(140, Math.max(60, Math.round(280 * (gSize / 100))))
                         : (isRectLogo ? Math.round(effectiveLogoH * Math.min(galleryLogoRatio, 1.85)) : effectiveLogoH);
 
+                    const barGap = Number(settings.event_logo_gallery_bar_gap ?? 6);
                     const scoopW = isRectLogo
-                        ? Math.max(76, Math.min(168, effectiveLogoW + 32))
-                        : Math.max(84, Math.min(136, effectiveLogoW + 36));
+                        ? Math.max(88, Math.min(196, effectiveLogoW + 32 + barGap * 2))
+                        : Math.max(84, Math.min(160, effectiveLogoW + 24 + barGap * 2));
+                    const mTop = Number(settings.event_logo_gallery_margin_top ?? settings.event_logo_welcome_margin_top ?? 0) || 0;
+                    const mBottom = Number(settings.event_logo_gallery_margin_bottom ?? settings.event_logo_welcome_margin_bottom ?? 0) || 0;
+                    const logoOffsetY = mTop - mBottom;
+                    const visibleLogoH = isRectLogo ? Math.round(effectiveLogoW / Math.max(galleryLogoRatio, 1.25)) : effectiveLogoH;
+                    const localLogoBottom = 3 + logoOffsetY + Math.round((effectiveLogoH + visibleLogoH) / 2) - 28;
                     const scoopRx = Math.round((scoopW - 28) / 2);
-                    const scoopRy = Math.min(38, Math.max(26, Math.round(effectiveLogoH * 0.72)));
+                    const scoopRy = Math.min(46, Math.max(18, localLogoBottom + barGap));
                     const scoopHalf = scoopW / 2;
                     const wingMaskWidth = `calc(50% - ${scoopHalf - 0.5}px)`;
                     const logoBoxWidth = effectiveLogoW;
 
-                    const rectDepth = Math.min(28, Math.max(16, Math.round(effectiveLogoH * 0.45)));
-                    const rectCornerR = Math.min(12, Math.floor(rectDepth / 2));
+                    const rectDepth = Math.min(46, Math.max(12, localLogoBottom + barGap));
+                    const sideSpan = Math.min(28, Math.max(20, Math.round(rectDepth * 0.85)));
                     const scoopPathD = isRectLogo
-                        ? `M 0,48 L 0,0 L 2,0 C 12,0 14,6 16,${Math.min(12, rectDepth - rectCornerR)} L 16,${rectDepth - rectCornerR} Q 16,${rectDepth} ${16 + rectCornerR},${rectDepth} L ${scoopW - 16 - rectCornerR},${rectDepth} Q ${scoopW - 16},${rectDepth} ${scoopW - 16},${rectDepth - rectCornerR} L ${scoopW - 16},${Math.min(12, rectDepth - rectCornerR)} C ${scoopW - 14},6 ${scoopW - 12},0 ${scoopW - 2},0 L ${scoopW},0 L ${scoopW},48 Z`
+                        ? `M 0,48 L 0,0 C ${(sideSpan * 0.55).toFixed(1)},0 ${(sideSpan * 0.45).toFixed(1)},${rectDepth} ${sideSpan},${rectDepth} L ${scoopW - sideSpan},${rectDepth} C ${(scoopW - sideSpan * 0.45).toFixed(1)},${rectDepth} ${(scoopW - sideSpan * 0.55).toFixed(1)},0 ${scoopW},0 L ${scoopW},48 Z`
                         : `M 0,48 L 0,0 L 4.3,0 A 11,11 0 0,1 15.0,8.4 A ${scoopRx},${scoopRy} 0 0,0 ${scoopW - 15.0},8.4 A 11,11 0 0,1 ${scoopW - 4.3},0 L ${scoopW},0 L ${scoopW},48 Z`;
                     const scoopBorderD = isRectLogo
-                        ? `M 0,0 L 2,0 C 12,0 14,6 16,${Math.min(12, rectDepth - rectCornerR)} L 16,${rectDepth - rectCornerR} Q 16,${rectDepth} ${16 + rectCornerR},${rectDepth} L ${scoopW - 16 - rectCornerR},${rectDepth} Q ${scoopW - 16},${rectDepth} ${scoopW - 16},${rectDepth - rectCornerR} L ${scoopW - 16},${Math.min(12, rectDepth - rectCornerR)} C ${scoopW - 14},6 ${scoopW - 12},0 ${scoopW - 2},0 L ${scoopW},0`
+                        ? `M 0,0 C ${(sideSpan * 0.55).toFixed(1)},0 ${(sideSpan * 0.45).toFixed(1)},${rectDepth} ${sideSpan},${rectDepth} L ${scoopW - sideSpan},${rectDepth} C ${(scoopW - sideSpan * 0.45).toFixed(1)},${rectDepth} ${(scoopW - sideSpan * 0.55).toFixed(1)},0 ${scoopW},0`
                         : `M 0,0 L 4.3,0 A 11,11 0 0,1 15.0,8.4 A ${scoopRx},${scoopRy} 0 0,0 ${scoopW - 15.0},8.4 A 11,11 0 0,1 ${scoopW - 4.3},0 L ${scoopW},0`;
 
                     const scoopMaskSvg = `
@@ -2518,22 +2525,28 @@ export default function MobileSimulator({
                         ? Math.min(140, Math.max(60, Math.round(280 * (gSize / 100))))
                         : (isRectLogo ? Math.round(effectiveLogoH * Math.min(galleryLogoRatio, 1.85)) : effectiveLogoH);
 
+                    const barGap = Number(settings.event_logo_gallery_bar_gap ?? 6);
                     const scoopW = isRectLogo
-                        ? Math.max(76, Math.min(168, effectiveLogoW + 32))
-                        : Math.max(84, Math.min(136, effectiveLogoW + 36));
+                        ? Math.max(88, Math.min(196, effectiveLogoW + 32 + barGap * 2))
+                        : Math.max(84, Math.min(160, effectiveLogoW + 24 + barGap * 2));
+                    const mTop = Number(settings.event_logo_gallery_margin_top ?? settings.event_logo_welcome_margin_top ?? 0) || 0;
+                    const mBottom = Number(settings.event_logo_gallery_margin_bottom ?? settings.event_logo_welcome_margin_bottom ?? 0) || 0;
+                    const logoOffsetY = mTop - mBottom;
+                    const visibleLogoH = isRectLogo ? Math.round(effectiveLogoW / Math.max(galleryLogoRatio, 1.25)) : effectiveLogoH;
+                    const localLogoBottom = 3 + logoOffsetY + Math.round((effectiveLogoH + visibleLogoH) / 2) - 28;
                     const scoopRx = Math.round((scoopW - 28) / 2);
-                    const scoopRy = Math.min(38, Math.max(26, Math.round(effectiveLogoH * 0.72)));
+                    const scoopRy = Math.min(46, Math.max(18, localLogoBottom + barGap));
                     const scoopHalf = scoopW / 2;
                     const wingMaskWidth = `calc(50% - ${scoopHalf - 0.5}px)`;
                     const logoBoxWidth = effectiveLogoW;
 
-                    const rectDepth = Math.min(28, Math.max(16, Math.round(effectiveLogoH * 0.45)));
-                    const rectCornerR = Math.min(12, Math.floor(rectDepth / 2));
+                    const rectDepth = Math.min(46, Math.max(12, localLogoBottom + barGap));
+                    const sideSpan = Math.min(28, Math.max(20, Math.round(rectDepth * 0.85)));
                     const scoopPathD = isRectLogo
-                        ? `M 0,48 L 0,0 L 2,0 C 12,0 14,6 16,${Math.min(12, rectDepth - rectCornerR)} L 16,${rectDepth - rectCornerR} Q 16,${rectDepth} ${16 + rectCornerR},${rectDepth} L ${scoopW - 16 - rectCornerR},${rectDepth} Q ${scoopW - 16},${rectDepth} ${scoopW - 16},${rectDepth - rectCornerR} L ${scoopW - 16},${Math.min(12, rectDepth - rectCornerR)} C ${scoopW - 14},6 ${scoopW - 12},0 ${scoopW - 2},0 L ${scoopW},0 L ${scoopW},48 Z`
+                        ? `M 0,48 L 0,0 C ${(sideSpan * 0.55).toFixed(1)},0 ${(sideSpan * 0.45).toFixed(1)},${rectDepth} ${sideSpan},${rectDepth} L ${scoopW - sideSpan},${rectDepth} C ${(scoopW - sideSpan * 0.45).toFixed(1)},${rectDepth} ${(scoopW - sideSpan * 0.55).toFixed(1)},0 ${scoopW},0 L ${scoopW},48 Z`
                         : `M 0,48 L 0,0 L 4.3,0 A 11,11 0 0,1 15.0,8.4 A ${scoopRx},${scoopRy} 0 0,0 ${scoopW - 15.0},8.4 A 11,11 0 0,1 ${scoopW - 4.3},0 L ${scoopW},0 L ${scoopW},48 Z`;
                     const scoopBorderD = isRectLogo
-                        ? `M 0,0 L 2,0 C 12,0 14,6 16,${Math.min(12, rectDepth - rectCornerR)} L 16,${rectDepth - rectCornerR} Q 16,${rectDepth} ${16 + rectCornerR},${rectDepth} L ${scoopW - 16 - rectCornerR},${rectDepth} Q ${scoopW - 16},${rectDepth} ${scoopW - 16},${rectDepth - rectCornerR} L ${scoopW - 16},${Math.min(12, rectDepth - rectCornerR)} C ${scoopW - 14},6 ${scoopW - 12},0 ${scoopW - 2},0 L ${scoopW},0`
+                        ? `M 0,0 C ${(sideSpan * 0.55).toFixed(1)},0 ${(sideSpan * 0.45).toFixed(1)},${rectDepth} ${sideSpan},${rectDepth} L ${scoopW - sideSpan},${rectDepth} C ${(scoopW - sideSpan * 0.45).toFixed(1)},${rectDepth} ${(scoopW - sideSpan * 0.55).toFixed(1)},0 ${scoopW},0`
                         : `M 0,0 L 4.3,0 A 11,11 0 0,1 15.0,8.4 A ${scoopRx},${scoopRy} 0 0,0 ${scoopW - 15.0},8.4 A 11,11 0 0,1 ${scoopW - 4.3},0 L ${scoopW},0`;
 
                     const scoopMaskSvg = `
@@ -2558,6 +2571,32 @@ export default function MobileSimulator({
                         )}
 
                         <div className="flex-1 w-full px-2 overflow-hidden flex flex-col relative z-0 pt-3">
+                            {galleryViewMode === 'slider' ? (
+                                <div className="flex items-center gap-2.5 h-full pb-4 overflow-x-auto snap-x snap-mandatory no-scrollbar">
+                                    <div className="shrink-0 w-[85%] h-[82%] rounded-2xl overflow-hidden relative shadow-xl snap-center" style={{ backgroundColor: settings.gallery_card_bg_color || "#2A2A2C" }}>
+                                        <div className="absolute inset-0 bg-gradient-to-br from-black to-gray-800" />
+                                        <div className="absolute bottom-2 right-2 flex gap-1">
+                                            <div className="w-6 h-6 rounded-full bg-gradient-to-tr from-orange-500 to-red-500 flex items-center justify-center"><Aperture size={10} color="white" /></div>
+                                            <div className="w-6 h-6 rounded-full bg-gradient-to-tr from-orange-500 to-red-500 flex items-center justify-center"><MessageCircle size={10} color="white" /></div>
+                                            <div className="w-6 h-6 rounded-full bg-gradient-to-tr from-orange-500 to-red-500 flex items-center justify-center relative">
+                                                <Heart size={10} color="white" />
+                                                <div className="absolute -top-1 -right-1 bg-red-600 rounded-full w-3 h-3 flex items-center justify-center text-[6px] text-white font-bold">1</div>
+                                            </div>
+                                        </div>
+                                        <div className="absolute bottom-0 left-0 w-full p-2 bg-gradient-to-t from-black/80 to-transparent">
+                                            <span className="text-[8px] font-bold text-white uppercase">ACASTROPC</span>
+                                        </div>
+                                    </div>
+                                    <div className="shrink-0 w-[85%] h-[82%] rounded-2xl overflow-hidden relative shadow-xl snap-center flex items-center justify-center" style={{ backgroundColor: settings.gallery_card_bg_color || "#f0f0f0" }}>
+                                        <div className="absolute inset-0 bg-gradient-to-br from-orange-200 to-pink-200 opacity-60" />
+                                        <span className="text-[9px] font-black text-gray-800 uppercase tracking-widest relative z-10">Foto 2</span>
+                                    </div>
+                                    <div className="shrink-0 w-[85%] h-[82%] rounded-2xl overflow-hidden relative shadow-xl snap-center flex items-center justify-center" style={{ backgroundColor: settings.gallery_card_bg_color || "#f0f0f0" }}>
+                                        <div className="absolute inset-0 bg-gradient-to-br from-purple-200 to-blue-200 opacity-60" />
+                                        <span className="text-[9px] font-black text-gray-800 uppercase tracking-widest relative z-10">Foto 3</span>
+                                    </div>
+                                </div>
+                            ) : (
                             <div className="grid grid-cols-2 gap-2 h-full pb-16">
                                 <div className="rounded-xl overflow-hidden relative shadow-lg col-span-2" style={{ backgroundColor: settings.gallery_card_bg_color || "#2A2A2C", height: "120px" }}>
                                     <div className="absolute inset-0 bg-gradient-to-br from-black to-gray-800" />
@@ -2588,6 +2627,7 @@ export default function MobileSimulator({
                                     <span className="text-[8px] font-black text-gray-800 uppercase tracking-widest relative z-10">Cargando...</span>
                                 </div>
                             </div>
+                            )}
                         </div>
 
                         {/* Barra inferior estilo cámara con el logo del evento en el círculo central */}
@@ -2741,29 +2781,30 @@ export default function MobileSimulator({
                             );
                             })()}
 
-                            {/* Botones de Galería (solo iconos, distribuidos a los lados sin montar sobre el logo) */}
-                            <div className="absolute inset-x-0 bottom-0 top-[28px] flex items-center justify-between px-3 z-40">
-                                {/* Grupo Izquierdo: Atrás + Todas */}
-                                <div className="flex items-center gap-2.5">
-                                    <div className="w-7 h-7 flex items-center justify-center cursor-pointer transition-transform active:scale-95 select-none" style={barBtnStyle} title="Atrás">
-                                        <ArrowLeft size={20} style={barBtnIconStyle} strokeWidth={1.8} />
-                                    </div>
-                                    <div className="w-7 h-7 flex items-center justify-center cursor-pointer transition-transform active:scale-95 select-none" style={barBtnStyle} title="Todas">
-                                        <LayoutGrid size={20} style={barBtnIconStyle} strokeWidth={1.8} />
-                                    </div>
+                            {/* Botones de Galería: solo 2 botones (Regresar a la izquierda, Vista Grid/Slider a la derecha) */}
+                            <div className="absolute inset-x-0 bottom-0 top-[28px] flex items-center justify-between px-5 z-40">
+                                <div
+                                    className="w-7 h-7 flex items-center justify-center cursor-pointer transition-transform active:scale-95 select-none"
+                                    style={barBtnStyle}
+                                    title="Regresar"
+                                >
+                                    <ArrowLeft size={20} style={barBtnIconStyle} strokeWidth={1.8} />
                                 </div>
 
-                                {/* Espaciador central dinámico del ancho de la muesca del logo */}
-                                <div className="pointer-events-none shrink-0" style={{ width: `${Math.max(64, scoopW - 12)}px` }} />
-
-                                {/* Grupo Derecho: Mis Fotos + Vista */}
-                                <div className="flex items-center gap-2.5">
-                                    <div className="w-7 h-7 flex items-center justify-center cursor-pointer transition-transform active:scale-95 select-none opacity-75" style={barBtnStyle} title="Mis Fotos">
-                                        <UserCircle size={20} style={barBtnIconStyle} strokeWidth={1.8} />
-                                    </div>
-                                    <div className="w-7 h-7 flex items-center justify-center cursor-pointer transition-transform active:scale-95 select-none" style={barBtnStyle} title="Vista">
+                                <div
+                                    onClick={(e) => {
+                                        e.stopPropagation();
+                                        setGalleryViewMode((m) => (m === 'grid' ? 'slider' : 'grid'));
+                                    }}
+                                    className="w-7 h-7 flex items-center justify-center cursor-pointer transition-transform active:scale-95 select-none"
+                                    style={barBtnStyle}
+                                    title={galleryViewMode === 'grid' ? 'Cambiar a Slider horizontal' : 'Cambiar a Grid'}
+                                >
+                                    {galleryViewMode === 'grid' ? (
+                                        <GalleryHorizontal size={20} style={barBtnIconStyle} strokeWidth={1.8} />
+                                    ) : (
                                         <LayoutGrid size={20} style={barBtnIconStyle} strokeWidth={1.8} />
-                                    </div>
+                                    )}
                                 </div>
                             </div>
                         </div>

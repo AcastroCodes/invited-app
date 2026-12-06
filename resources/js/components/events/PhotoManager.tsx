@@ -5371,26 +5371,28 @@ export default function PhotoManager({ eventId, activeSubTab, onSubTabChange }: 
 
                               return (
                                 <div className="space-y-4">
-                                  <div>
-                                    <label className="block text-xs font-bold mb-1.5" style={{ color: 'var(--text-muted)' }}>Título del Muro de Fotos</label>
-                                    <input
-                                      type="text"
-                                      value={settings.gallery_title}
-                                      onChange={(e) => updateSetting('gallery_title', e.target.value)}
-                                      className="w-full rounded-xl px-3 py-2 border outline-none text-xs font-medium"
-                                      style={{ backgroundColor: 'var(--bg-app)', borderColor: 'var(--border-color)', color: 'var(--text-main)' }}
-                                    />
-                                  </div>
+                                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                                    <div>
+                                      <label className="block text-xs font-bold mb-1.5" style={{ color: 'var(--text-muted)' }}>Título del Muro de Fotos</label>
+                                      <input
+                                        type="text"
+                                        value={settings.gallery_title}
+                                        onChange={(e) => updateSetting('gallery_title', e.target.value)}
+                                        className="w-full rounded-xl px-3 py-2 border outline-none text-xs font-medium"
+                                        style={{ backgroundColor: 'var(--bg-app)', borderColor: 'var(--border-color)', color: 'var(--text-main)' }}
+                                      />
+                                    </div>
 
-                                  <div>
-                                    <label className="block text-xs font-bold mb-1.5" style={{ color: 'var(--text-muted)' }}>Mensaje de Muro Vacío</label>
-                                    <input
-                                      type="text"
-                                      value={settings.gallery_empty_text}
-                                      onChange={(e) => updateSetting('gallery_empty_text', e.target.value)}
-                                      className="w-full rounded-xl px-3 py-2 border outline-none text-xs font-medium"
-                                      style={{ backgroundColor: 'var(--bg-app)', borderColor: 'var(--border-color)', color: 'var(--text-main)' }}
-                                    />
+                                    <div>
+                                      <label className="block text-xs font-bold mb-1.5" style={{ color: 'var(--text-muted)' }}>Mensaje de Muro Vacío</label>
+                                      <input
+                                        type="text"
+                                        value={settings.gallery_empty_text}
+                                        onChange={(e) => updateSetting('gallery_empty_text', e.target.value)}
+                                        className="w-full rounded-xl px-3 py-2 border outline-none text-xs font-medium"
+                                        style={{ backgroundColor: 'var(--bg-app)', borderColor: 'var(--border-color)', color: 'var(--text-main)' }}
+                                      />
+                                    </div>
                                   </div>
 
                                   <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
@@ -5558,6 +5560,23 @@ export default function PhotoManager({ eventId, activeSubTab, onSubTabChange }: 
                                                   );
                                                 })}
                                               </div>
+                                            </div>
+
+                                            <div>
+                                              <div className="flex items-center justify-between mb-1">
+                                                <label className="block text-[10px] font-bold" style={{ color: 'var(--text-muted)' }}>Espacio con la barra inferior</label>
+                                                <span className="text-[10px] font-bold" style={{ color: 'var(--text-main)' }}>
+                                                  {getGallerySettingVal('event', 'bar_gap', 6)} px
+                                                </span>
+                                              </div>
+                                              <input
+                                                type="range"
+                                                min={0}
+                                                max={30}
+                                                value={getGallerySettingVal('event', 'bar_gap', 6)}
+                                                onChange={(e) => updateGalleryLogoSetting('event', 'bar_gap', Number(e.target.value))}
+                                                className="w-full accent-[var(--primary-accent)] cursor-pointer"
+                                              />
                                             </div>
                                           </div>
                                         </div>
@@ -5728,6 +5747,23 @@ export default function PhotoManager({ eventId, activeSubTab, onSubTabChange }: 
                                                   );
                                                 })}
                                               </div>
+                                            </div>
+
+                                            <div>
+                                              <div className="flex items-center justify-between mb-1">
+                                                <label className="block text-[10px] font-bold" style={{ color: 'var(--text-muted)' }}>Espacio con la barra inferior</label>
+                                                <span className="text-[10px] font-bold" style={{ color: 'var(--text-main)' }}>
+                                                  {getGallerySettingVal('event', 'bar_gap', 6)} px
+                                                </span>
+                                              </div>
+                                              <input
+                                                type="range"
+                                                min={0}
+                                                max={30}
+                                                value={getGallerySettingVal('event', 'bar_gap', 6)}
+                                                onChange={(e) => updateGalleryLogoSetting('event', 'bar_gap', Number(e.target.value))}
+                                                className="w-full accent-[var(--primary-accent)] cursor-pointer"
+                                              />
                                             </div>
                                           </div>
                                         </div>
