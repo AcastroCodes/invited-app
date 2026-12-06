@@ -55,6 +55,7 @@ export default function MobileSimulator({
 }: MobileSimulatorProps) {
     const settings = data?.settings || {};
     const [previewCodeInput, setPreviewCodeInput] = React.useState("");
+    const [galleryLogoRatio, setGalleryLogoRatio] = React.useState<number>(1);
 
     const isLandscape = previewOrientation === "horizontal";
 
@@ -1826,9 +1827,35 @@ export default function MobileSimulator({
                             ? undefined
                             : applyColorOpacity(barBgColor, barBgOpacity, barIsGlass ? 0.4 : 1));
 
+                    const isRectLogo = galleryLogoRatio > 1.25;
+                    const gSize = Number(settings.event_logo_gallery_size ?? settings.event_logo_welcome_size ?? settings.event_logo_size ?? 50) || 50;
+                    const gUnit = settings.event_logo_gallery_unit ?? settings.event_logo_welcome_unit ?? settings.event_logo_unit ?? 'px';
+                    const effectiveLogoH = gUnit === '%' ? 50 : Math.min(68, Math.max(28, gSize));
+                    const effectiveLogoW = gUnit === '%'
+                        ? Math.min(140, Math.max(60, Math.round(280 * (gSize / 100))))
+                        : (isRectLogo ? Math.round(effectiveLogoH * Math.min(galleryLogoRatio, 1.85)) : effectiveLogoH);
+
+                    const scoopW = isRectLogo
+                        ? Math.max(76, Math.min(168, effectiveLogoW + 32))
+                        : Math.max(84, Math.min(136, effectiveLogoW + 36));
+                    const scoopRx = Math.round((scoopW - 28) / 2);
+                    const scoopRy = Math.min(38, Math.max(26, Math.round(effectiveLogoH * 0.72)));
+                    const scoopHalf = scoopW / 2;
+                    const wingMaskWidth = `calc(50% - ${scoopHalf - 0.5}px)`;
+                    const logoBoxWidth = effectiveLogoW;
+
+                    const rectDepth = Math.min(28, Math.max(16, Math.round(effectiveLogoH * 0.45)));
+                    const rectCornerR = Math.min(12, Math.floor(rectDepth / 2));
+                    const scoopPathD = isRectLogo
+                        ? `M 0,48 L 0,0 L 2,0 C 12,0 14,6 16,${Math.min(12, rectDepth - rectCornerR)} L 16,${rectDepth - rectCornerR} Q 16,${rectDepth} ${16 + rectCornerR},${rectDepth} L ${scoopW - 16 - rectCornerR},${rectDepth} Q ${scoopW - 16},${rectDepth} ${scoopW - 16},${rectDepth - rectCornerR} L ${scoopW - 16},${Math.min(12, rectDepth - rectCornerR)} C ${scoopW - 14},6 ${scoopW - 12},0 ${scoopW - 2},0 L ${scoopW},0 L ${scoopW},48 Z`
+                        : `M 0,48 L 0,0 L 4.3,0 A 11,11 0 0,1 15.0,8.4 A ${scoopRx},${scoopRy} 0 0,0 ${scoopW - 15.0},8.4 A 11,11 0 0,1 ${scoopW - 4.3},0 L ${scoopW},0 L ${scoopW},48 Z`;
+                    const scoopBorderD = isRectLogo
+                        ? `M 0,0 L 2,0 C 12,0 14,6 16,${Math.min(12, rectDepth - rectCornerR)} L 16,${rectDepth - rectCornerR} Q 16,${rectDepth} ${16 + rectCornerR},${rectDepth} L ${scoopW - 16 - rectCornerR},${rectDepth} Q ${scoopW - 16},${rectDepth} ${scoopW - 16},${rectDepth - rectCornerR} L ${scoopW - 16},${Math.min(12, rectDepth - rectCornerR)} C ${scoopW - 14},6 ${scoopW - 12},0 ${scoopW - 2},0 L ${scoopW},0`
+                        : `M 0,0 L 4.3,0 A 11,11 0 0,1 15.0,8.4 A ${scoopRx},${scoopRy} 0 0,0 ${scoopW - 15.0},8.4 A 11,11 0 0,1 ${scoopW - 4.3},0 L ${scoopW},0`;
+
                     const scoopMaskSvg = `
-                        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 48" width="100" height="48">
-                            <path d="M 0,48 L 0,0 L 4.3,0 A 11,11 0 0,1 15.0,8.4 A 36,36 0 0,0 85.0,8.4 A 11,11 0 0,1 95.7,0 L 100,0 L 100,48 Z" fill="white" />
+                        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${scoopW} 48" width="${scoopW}" height="48">
+                            <path d="${scoopPathD}" fill="white" />
                         </svg>
                     `.trim().replace(/\n/g, '').replace(/\s+/g, ' ');
                     const scoopMaskUrl = `url("data:image/svg+xml;charset=utf-8,${encodeURIComponent(scoopMaskSvg)}")`;
@@ -2036,8 +2063,8 @@ export default function MobileSimulator({
                                         WebkitMaskImage: dockCombinedMask,
                                         maskPosition: 'center top, left top, right top',
                                         WebkitMaskPosition: 'center top, left top, right top',
-                                        maskSize: '100px 48px, calc(50% - 49.5px) 48px, calc(50% - 49.5px) 48px',
-                                        WebkitMaskSize: '100px 48px, calc(50% - 49.5px) 48px, calc(50% - 49.5px) 48px',
+                                        maskSize: `${scoopW}px 48px, ${wingMaskWidth} 48px, ${wingMaskWidth} 48px`,
+                                        WebkitMaskSize: `${scoopW}px 48px, ${wingMaskWidth} 48px, ${wingMaskWidth} 48px`,
                                         maskRepeat: 'no-repeat',
                                         WebkitMaskRepeat: 'no-repeat',
                                     }}
@@ -2073,7 +2100,7 @@ export default function MobileSimulator({
                                         <div
                                             className="absolute left-0 bottom-0 pointer-events-none"
                                             style={{
-                                                right: 'calc(50% + 50px)',
+                                                right: `calc(50% + ${scoopHalf}px)`,
                                                 top: `${28 - barBorderWidth / 2}px`,
                                                 borderTopWidth: `${barBorderWidth}px`,
                                                 borderTopStyle: barBorderStyle as any,
@@ -2082,11 +2109,12 @@ export default function MobileSimulator({
                                             }}
                                         />
                                         <svg
-                                            viewBox="0 0 100 48"
-                                            className="absolute left-1/2 -translate-x-1/2 top-[28px] w-[100px] h-[48px] pointer-events-none overflow-visible"
+                                            viewBox={`0 0 ${scoopW} 48`}
+                                            className="absolute left-1/2 -translate-x-1/2 top-[28px] h-[48px] pointer-events-none overflow-visible"
+                                            style={{ width: `${scoopW}px` }}
                                         >
                                             <path
-                                                d="M 0,0 L 4.3,0 A 11,11 0 0,1 15.0,8.4 A 36,36 0 0,0 85.0,8.4 A 11,11 0 0,1 95.7,0 L 100,0"
+                                                d={scoopBorderD}
                                                 fill="none"
                                                 stroke={barBorderColor}
                                                 strokeWidth={barBorderWidth}
@@ -2103,7 +2131,7 @@ export default function MobileSimulator({
                                         <div
                                             className="absolute right-0 bottom-0 pointer-events-none"
                                             style={{
-                                                left: 'calc(50% + 50px)',
+                                                left: `calc(50% + ${scoopHalf}px)`,
                                                 top: `${28 - barBorderWidth / 2}px`,
                                                 borderTopWidth: `${barBorderWidth}px`,
                                                 borderTopStyle: barBorderStyle as any,
@@ -2482,17 +2510,44 @@ export default function MobileSimulator({
                           }
                         : {};
 
+                    const isRectLogo = galleryLogoRatio > 1.25;
+                    const gSize = Number(settings.event_logo_gallery_size ?? settings.event_logo_welcome_size ?? settings.event_logo_size ?? 50) || 50;
+                    const gUnit = settings.event_logo_gallery_unit ?? settings.event_logo_welcome_unit ?? settings.event_logo_unit ?? 'px';
+                    const effectiveLogoH = gUnit === '%' ? 50 : Math.min(68, Math.max(28, gSize));
+                    const effectiveLogoW = gUnit === '%'
+                        ? Math.min(140, Math.max(60, Math.round(280 * (gSize / 100))))
+                        : (isRectLogo ? Math.round(effectiveLogoH * Math.min(galleryLogoRatio, 1.85)) : effectiveLogoH);
+
+                    const scoopW = isRectLogo
+                        ? Math.max(76, Math.min(168, effectiveLogoW + 32))
+                        : Math.max(84, Math.min(136, effectiveLogoW + 36));
+                    const scoopRx = Math.round((scoopW - 28) / 2);
+                    const scoopRy = Math.min(38, Math.max(26, Math.round(effectiveLogoH * 0.72)));
+                    const scoopHalf = scoopW / 2;
+                    const wingMaskWidth = `calc(50% - ${scoopHalf - 0.5}px)`;
+                    const logoBoxWidth = effectiveLogoW;
+
+                    const rectDepth = Math.min(28, Math.max(16, Math.round(effectiveLogoH * 0.45)));
+                    const rectCornerR = Math.min(12, Math.floor(rectDepth / 2));
+                    const scoopPathD = isRectLogo
+                        ? `M 0,48 L 0,0 L 2,0 C 12,0 14,6 16,${Math.min(12, rectDepth - rectCornerR)} L 16,${rectDepth - rectCornerR} Q 16,${rectDepth} ${16 + rectCornerR},${rectDepth} L ${scoopW - 16 - rectCornerR},${rectDepth} Q ${scoopW - 16},${rectDepth} ${scoopW - 16},${rectDepth - rectCornerR} L ${scoopW - 16},${Math.min(12, rectDepth - rectCornerR)} C ${scoopW - 14},6 ${scoopW - 12},0 ${scoopW - 2},0 L ${scoopW},0 L ${scoopW},48 Z`
+                        : `M 0,48 L 0,0 L 4.3,0 A 11,11 0 0,1 15.0,8.4 A ${scoopRx},${scoopRy} 0 0,0 ${scoopW - 15.0},8.4 A 11,11 0 0,1 ${scoopW - 4.3},0 L ${scoopW},0 L ${scoopW},48 Z`;
+                    const scoopBorderD = isRectLogo
+                        ? `M 0,0 L 2,0 C 12,0 14,6 16,${Math.min(12, rectDepth - rectCornerR)} L 16,${rectDepth - rectCornerR} Q 16,${rectDepth} ${16 + rectCornerR},${rectDepth} L ${scoopW - 16 - rectCornerR},${rectDepth} Q ${scoopW - 16},${rectDepth} ${scoopW - 16},${rectDepth - rectCornerR} L ${scoopW - 16},${Math.min(12, rectDepth - rectCornerR)} C ${scoopW - 14},6 ${scoopW - 12},0 ${scoopW - 2},0 L ${scoopW},0`
+                        : `M 0,0 L 4.3,0 A 11,11 0 0,1 15.0,8.4 A ${scoopRx},${scoopRy} 0 0,0 ${scoopW - 15.0},8.4 A 11,11 0 0,1 ${scoopW - 4.3},0 L ${scoopW},0`;
+
+                    const scoopMaskSvg = `
+                        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${scoopW} 48" width="${scoopW}" height="48">
+                            <path d="${scoopPathD}" fill="white" />
+                        </svg>
+                    `.trim().replace(/\n/g, '').replace(/\s+/g, ' ');
+                    const scoopMaskUrl = `url("data:image/svg+xml;charset=utf-8,${encodeURIComponent(scoopMaskSvg)}")`;
+                    const wingMask = 'linear-gradient(white, white)';
+                    const dockCombinedMask = `${scoopMaskUrl}, ${wingMask}, ${wingMask}`;
+
                     return (
                     <div className="absolute inset-0 z-30 flex flex-col bg-gray-900 overflow-hidden" style={brandingStyles}>
-                        {/* Logos en Galería */}
-                        {eventCfg.show && (
-                            <img
-                                src={eventCfg.logoUrl!}
-                                alt="Logo Evento"
-                                style={eventCfg.style}
-                                className="drop-shadow-[0_0_12px_rgba(255,255,255,0.4)]"
-                            />
-                        )}
+                        {/* Logo Partner en Galería (el logo del evento va en la barra inferior) */}
                         {partnerCfg.show && (
                             <img
                                 src={partnerCfg.logoUrl!}
@@ -2502,7 +2557,7 @@ export default function MobileSimulator({
                             />
                         )}
 
-                        <div className="flex-1 w-full px-2 overflow-hidden flex flex-col relative z-0 pt-14">
+                        <div className="flex-1 w-full px-2 overflow-hidden flex flex-col relative z-0 pt-3">
                             <div className="grid grid-cols-2 gap-2 h-full pb-16">
                                 <div className="rounded-xl overflow-hidden relative shadow-lg col-span-2" style={{ backgroundColor: settings.gallery_card_bg_color || "#2A2A2C", height: "120px" }}>
                                     <div className="absolute inset-0 bg-gradient-to-br from-black to-gray-800" />
@@ -2535,73 +2590,181 @@ export default function MobileSimulator({
                             </div>
                         </div>
 
-                        {/* Barra inferior estilo cámara sin botón foto */}
+                        {/* Barra inferior estilo cámara con el logo del evento en el círculo central */}
                         <div
                             onClick={() => onSelectElement?.('fondos', 'barra')}
-                            className={`w-full h-[48px] relative z-40 shrink-0 flex items-center px-2 overflow-hidden cursor-pointer ${barIsGlass ? 'backdrop-blur-md' : ''}`}
-                            style={{
-                                borderTopLeftRadius: `${barBorderRadius}px`,
-                                borderTopRightRadius: `${barBorderRadius}px`,
-                                backgroundColor: !(isBarImage || isBarVideo) ? (barSolidBg || '#ffffff') : undefined,
-                                backgroundImage: !isBarVideo && !isBarImage ? barGradientCss : undefined,
-                                borderTopWidth: barBorderWidth > 0 && barBorderStyle !== 'none' ? `${barBorderWidth}px` : undefined,
-                                borderTopStyle: barBorderWidth > 0 && barBorderStyle !== 'none' ? (barBorderStyle as any) : undefined,
-                                borderTopColor: barBorderWidth > 0 && barBorderStyle !== 'none' ? barBorderColor : undefined,
-                                boxShadow: hasCustomShadow
-                                    ? `${barShadowX}px ${barShadowY}px ${barShadowBlur}px ${barShadowColor}`
-                                    : '0 -4px 12px rgba(0,0,0,0.08)',
-                            }}
+                            className="w-full relative z-40 h-[76px] shrink-0 cursor-pointer"
+                            title="Clic para editar barra inferior de galería"
                         >
-                            {isBarVideo ? (
-                                <video
-                                    key={barMediaUrl}
-                                    src={barMediaUrl}
-                                    autoPlay
-                                    loop
-                                    muted
-                                    playsInline
-                                    className={`absolute inset-0 w-full h-full object-cover pointer-events-none ${settings.bar_video_rotate ? 'scale-[2.2] rotate-90' : ''}`}
-                                />
-                            ) : isBarImage ? (
+                            {/* Fondo unificado con muesca central y sombra */}
+                            <div
+                                className="absolute inset-0 pointer-events-none"
+                                style={{
+                                    filter: hasCustomShadow
+                                        ? `drop-shadow(${barShadowX}px ${barShadowY}px ${barShadowBlur}px ${barShadowColor})`
+                                        : 'drop-shadow(0 -4px 12px rgba(0,0,0,0.08))',
+                                }}
+                            >
                                 <div
-                                    className="absolute inset-0 w-full h-full bg-cover bg-center pointer-events-none"
-                                    style={{ backgroundImage: `url(${barMediaUrl})` }}
-                                />
-                            ) : null}
-
-                            {(isBarImage || isBarVideo) && barIsGlass && (
-                                <div
-                                    className="absolute inset-0 w-full h-full pointer-events-none backdrop-blur-md"
-                                    style={{ backgroundColor: barSolidBg }}
-                                />
-                            )}
-                            <div className="grid grid-cols-4 items-center w-full relative z-10">
-                                {[
-                                    { icon: ArrowLeft, label: 'Atrás', opacity: '' },
-                                    { icon: LayoutGrid, label: 'Todas', opacity: '' },
-                                    { icon: UserCircle, label: 'Mis Fotos', opacity: 'opacity-65' },
-                                    { icon: LayoutGrid, label: 'Vista', opacity: '' },
-                                ].map((item, idx) => {
-                                    const Icon = item.icon;
-                                    return (
+                                    className={`absolute inset-x-0 bottom-0 top-[28px] overflow-hidden ${barIsGlass ? 'backdrop-blur-md' : ''}`}
+                                    style={{
+                                        borderTopLeftRadius: `${barBorderRadius}px`,
+                                        borderTopRightRadius: `${barBorderRadius}px`,
+                                        backgroundColor: !(isBarImage || isBarVideo) ? (barSolidBg || '#ffffff') : undefined,
+                                        backgroundImage: !isBarVideo && !isBarImage ? barGradientCss : undefined,
+                                        maskImage: dockCombinedMask,
+                                        WebkitMaskImage: dockCombinedMask,
+                                        maskPosition: 'center top, left top, right top',
+                                        WebkitMaskPosition: 'center top, left top, right top',
+                                        maskSize: `${scoopW}px 48px, ${wingMaskWidth} 48px, ${wingMaskWidth} 48px`,
+                                        WebkitMaskSize: `${scoopW}px 48px, ${wingMaskWidth} 48px, ${wingMaskWidth} 48px`,
+                                        maskRepeat: 'no-repeat',
+                                        WebkitMaskRepeat: 'no-repeat',
+                                    }}
+                                >
+                                    {isBarVideo ? (
+                                        <video
+                                            key={barMediaUrl}
+                                            src={barMediaUrl}
+                                            autoPlay
+                                            loop
+                                            muted
+                                            playsInline
+                                            className={`absolute inset-0 w-full h-full object-cover pointer-events-none ${settings.bar_video_rotate ? 'scale-[2.2] rotate-90' : ''}`}
+                                        />
+                                    ) : isBarImage ? (
                                         <div
-                                            key={idx}
-                                            className={`flex ${barBtnTextPos === 'top' ? 'flex-col-reverse' : 'flex-col'} items-center justify-center cursor-pointer transition-transform active:scale-95 select-none ${item.opacity}`}
+                                            className="absolute inset-0 w-full h-full bg-cover bg-center pointer-events-none"
+                                            style={{ backgroundImage: `url(${barMediaUrl})` }}
+                                        />
+                                    ) : null}
+
+                                    {(isBarImage || isBarVideo) && barIsGlass && (
+                                        <div
+                                            className="absolute inset-0 w-full h-full pointer-events-none backdrop-blur-md"
+                                            style={{ backgroundColor: barSolidBg }}
+                                        />
+                                    )}
+                                </div>
+
+                                {barBorderWidth > 0 && barBorderStyle !== 'none' && (
+                                    <>
+                                        <div
+                                            className="absolute left-0 bottom-0 pointer-events-none"
+                                            style={{
+                                                right: `calc(50% + ${scoopHalf}px)`,
+                                                top: `${28 - barBorderWidth / 2}px`,
+                                                borderTopWidth: `${barBorderWidth}px`,
+                                                borderTopStyle: barBorderStyle as any,
+                                                borderTopColor: barBorderColor,
+                                                borderTopLeftRadius: `${barBorderRadius + barBorderWidth / 2}px`,
+                                            }}
+                                        />
+                                        <svg
+                                            viewBox={`0 0 ${scoopW} 48`}
+                                            className="absolute left-1/2 -translate-x-1/2 top-[28px] h-[48px] pointer-events-none overflow-visible"
+                                            style={{ width: `${scoopW}px` }}
                                         >
-                                            <div className="w-7 h-7 flex items-center justify-center" style={barBtnStyle}>
-                                                <Icon size={20} style={barBtnIconStyle} strokeWidth={1.8} />
-                                            </div>
-                                            {barBtnShowText && (
-                                                <span
-                                                    className={`text-[7.5px] font-bold tracking-tight ${barBtnTextPos === 'top' ? 'mb-0.5' : 'mt-0.5'}`}
-                                                    style={barBtnLabelStyle}
-                                                >
-                                                    {item.label}
-                                                </span>
-                                            )}
-                                        </div>
-                                    );
-                                })}
+                                            <path
+                                                d={scoopBorderD}
+                                                fill="none"
+                                                stroke={barBorderColor}
+                                                strokeWidth={barBorderWidth}
+                                                strokeLinecap="butt"
+                                                strokeDasharray={
+                                                    barBorderStyle === 'dashed'
+                                                        ? '4,3'
+                                                        : barBorderStyle === 'dotted'
+                                                        ? '1.5,2.5'
+                                                        : undefined
+                                                }
+                                            />
+                                        </svg>
+                                        <div
+                                            className="absolute right-0 bottom-0 pointer-events-none"
+                                            style={{
+                                                left: `calc(50% + ${scoopHalf}px)`,
+                                                top: `${28 - barBorderWidth / 2}px`,
+                                                borderTopWidth: `${barBorderWidth}px`,
+                                                borderTopStyle: barBorderStyle as any,
+                                                borderTopColor: barBorderColor,
+                                                borderTopRightRadius: `${barBorderRadius + barBorderWidth / 2}px`,
+                                            }}
+                                        />
+                                    </>
+                                )}
+                            </div>
+
+                            {/* Logo del evento flotante en la muesca central (sin circunferencia, respetando Mostrar, Tamaño, Alineación y Márgenes) */}
+                            {eventCfg.show && (() => {
+                                const mTop = Number(settings.event_logo_gallery_margin_top ?? settings.event_logo_welcome_margin_top ?? 0) || 0;
+                                const mBottom = Number(settings.event_logo_gallery_margin_bottom ?? settings.event_logo_welcome_margin_bottom ?? 0) || 0;
+                                const mLeft = Number(settings.event_logo_gallery_margin_left ?? settings.event_logo_welcome_margin_left ?? 0) || 0;
+                                const mRight = Number(settings.event_logo_gallery_margin_right ?? settings.event_logo_welcome_margin_right ?? 0) || 0;
+                                const hPos = settings.event_logo_gallery_position_h ?? settings.event_logo_welcome_position_h ?? 'center';
+                                const baseX = hPos === 'left' ? '-80%' : hPos === 'right' ? '-20%' : '-50%';
+                                const gSize = Number(settings.event_logo_gallery_size ?? settings.event_logo_welcome_size ?? settings.event_logo_size ?? 50) || 50;
+                                const gUnit = settings.event_logo_gallery_unit ?? settings.event_logo_welcome_unit ?? settings.event_logo_unit ?? 'px';
+                                const boxStyle: React.CSSProperties =
+                                    gUnit === '%'
+                                        ? { width: `${Math.min(Math.max(gSize, 10), 100)}%`, maxHeight: '70px' }
+                                        : { width: isRectLogo ? `${Math.round(gSize * Math.min(galleryLogoRatio, 1.75))}px` : `${gSize}px`, height: `${gSize}px` };
+
+                                return (
+                            <div
+                                className="absolute left-1/2 z-50 flex flex-col items-center justify-center select-none"
+                                style={{
+                                    top: "3px",
+                                    ...boxStyle,
+                                    transform: `translate(calc(${baseX} + ${mLeft - mRight}px), ${mTop - mBottom}px)`,
+                                }}
+                            >
+                                {eventCfg.logoUrl ? (
+                                    <img
+                                        src={eventCfg.logoUrl}
+                                        alt="Logo Evento"
+                                        onLoad={(e) => {
+                                            const img = e.currentTarget;
+                                            if (img.naturalWidth && img.naturalHeight) {
+                                                const ratio = img.naturalWidth / img.naturalHeight;
+                                                if (Math.abs(ratio - galleryLogoRatio) > 0.05) {
+                                                    setGalleryLogoRatio(ratio);
+                                                }
+                                            }
+                                        }}
+                                        className="w-full h-full object-contain drop-shadow-md"
+                                    />
+                                ) : (
+                                    <ImageIcon size={24} className="text-[var(--primary-accent,#4338ca)] drop-shadow-md" />
+                                )}
+                            </div>
+                            );
+                            })()}
+
+                            {/* Botones de Galería (solo iconos, distribuidos a los lados sin montar sobre el logo) */}
+                            <div className="absolute inset-x-0 bottom-0 top-[28px] flex items-center justify-between px-3 z-40">
+                                {/* Grupo Izquierdo: Atrás + Todas */}
+                                <div className="flex items-center gap-2.5">
+                                    <div className="w-7 h-7 flex items-center justify-center cursor-pointer transition-transform active:scale-95 select-none" style={barBtnStyle} title="Atrás">
+                                        <ArrowLeft size={20} style={barBtnIconStyle} strokeWidth={1.8} />
+                                    </div>
+                                    <div className="w-7 h-7 flex items-center justify-center cursor-pointer transition-transform active:scale-95 select-none" style={barBtnStyle} title="Todas">
+                                        <LayoutGrid size={20} style={barBtnIconStyle} strokeWidth={1.8} />
+                                    </div>
+                                </div>
+
+                                {/* Espaciador central dinámico del ancho de la muesca del logo */}
+                                <div className="pointer-events-none shrink-0" style={{ width: `${Math.max(64, scoopW - 12)}px` }} />
+
+                                {/* Grupo Derecho: Mis Fotos + Vista */}
+                                <div className="flex items-center gap-2.5">
+                                    <div className="w-7 h-7 flex items-center justify-center cursor-pointer transition-transform active:scale-95 select-none opacity-75" style={barBtnStyle} title="Mis Fotos">
+                                        <UserCircle size={20} style={barBtnIconStyle} strokeWidth={1.8} />
+                                    </div>
+                                    <div className="w-7 h-7 flex items-center justify-center cursor-pointer transition-transform active:scale-95 select-none" style={barBtnStyle} title="Vista">
+                                        <LayoutGrid size={20} style={barBtnIconStyle} strokeWidth={1.8} />
+                                    </div>
+                                </div>
                             </div>
                         </div>
                     </div>
