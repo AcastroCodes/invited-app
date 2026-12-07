@@ -4429,7 +4429,8 @@ export default function PhotoManager({ eventId, activeSubTab, onSubTabChange }: 
                     <div className="space-y-4">
                         {true && (
                           <div className="rounded-2xl p-5 border space-y-4 shadow-sm" style={{ backgroundColor: 'var(--bg-card)', borderColor: 'var(--border-color)' }}>
-                            <div className="pb-3 border-b flex items-center justify-between gap-3" style={{ borderColor: 'var(--border-color)' }}>
+                            {infoScreenTarget !== 'gallery' && (
+                              <div className="pb-3 border-b flex items-center justify-between gap-3" style={{ borderColor: 'var(--border-color)' }}>
                               <h3 className="text-xs font-extrabold uppercase tracking-wider flex items-center gap-2" style={{ color: 'var(--text-main)' }}>
                                 {infoScreenTarget === 'camera' ? (
                                   <>
@@ -4453,7 +4454,8 @@ export default function PhotoManager({ eventId, activeSubTab, onSubTabChange }: 
                                   </>
                                 )}
                               </h3>
-                            </div>
+                              </div>
+                            )}
 
                             {/* CONTENIDO 1: BIENVENIDA */}
                             {infoScreenTarget === 'bienvenida' && (
@@ -5522,16 +5524,71 @@ export default function PhotoManager({ eventId, activeSubTab, onSubTabChange }: 
                                               </div>
                                             </div>
 
-                                            <div>
-                                              <label className="block text-[10px] font-bold mb-1" style={{ color: 'var(--text-muted)' }}>Tamaño / Ancho</label>
-                                              <CtrlPixelPorcentage
-                                                value={eventSize}
-                                                unit={eventUnit}
-                                                onChangeValue={(v) => updateGalleryLogoSetting('event', 'size', v)}
-                                                onChangeUnit={(u) => updateGalleryLogoSetting('event', 'unit', u)}
-                                                min={10}
-                                                max={eventUnit === '%' ? 100 : 300}
-                                              />
+                                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 items-center">
+                                              <div>
+                                                <label className="block text-[10px] font-bold mb-1" style={{ color: 'var(--text-muted)' }}>Tamaño / Ancho</label>
+                                                <CtrlPixelPorcentage
+                                                  value={eventSize}
+                                                  unit={eventUnit}
+                                                  onChangeValue={(v) => updateGalleryLogoSetting('event', 'size', v)}
+                                                  onChangeUnit={(u) => updateGalleryLogoSetting('event', 'unit', u)}
+                                                  min={10}
+                                                  max={eventUnit === '%' ? 100 : 300}
+                                                />
+                                              </div>
+
+                                              <div>
+                                                <div className="flex items-center justify-between mb-1">
+                                                  <label className="block text-[10px] font-bold" style={{ color: 'var(--text-muted)' }}>Redondez curvas</label>
+                                                  <span className="text-[10px] font-bold" style={{ color: 'var(--text-main)' }}>
+                                                    {getGallerySettingVal('event', 'bar_curve_radius', 18)} px
+                                                  </span>
+                                                </div>
+                                                <input
+                                                  type="range"
+                                                  min={4}
+                                                  max={36}
+                                                  value={getGallerySettingVal('event', 'bar_curve_radius', 18)}
+                                                  onChange={(e) => updateGalleryLogoSetting('event', 'bar_curve_radius', Number(e.target.value))}
+                                                  className="w-full accent-[var(--primary-accent)] cursor-pointer"
+                                                />
+                                              </div>
+                                            </div>
+
+                                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 items-center">
+                                              <div>
+                                                <div className="flex items-center justify-between mb-1">
+                                                  <label className="block text-[10px] font-bold" style={{ color: 'var(--text-muted)' }}>Espacio lateral</label>
+                                                  <span className="text-[10px] font-bold" style={{ color: 'var(--text-main)' }}>
+                                                    {getGallerySettingVal('event', 'bar_gap_x', getGallerySettingVal('event', 'bar_gap', 6))} px
+                                                  </span>
+                                                </div>
+                                                <input
+                                                  type="range"
+                                                  min={0}
+                                                  max={30}
+                                                  value={getGallerySettingVal('event', 'bar_gap_x', getGallerySettingVal('event', 'bar_gap', 6))}
+                                                  onChange={(e) => updateGalleryLogoSetting('event', 'bar_gap_x', Number(e.target.value))}
+                                                  className="w-full accent-[var(--primary-accent)] cursor-pointer"
+                                                />
+                                              </div>
+
+                                              <div>
+                                                <div className="flex items-center justify-between mb-1">
+                                                  <label className="block text-[10px] font-bold" style={{ color: 'var(--text-muted)' }}>Espacio inferior</label>
+                                                  <span className="text-[10px] font-bold" style={{ color: 'var(--text-main)' }}>
+                                                    {getGallerySettingVal('event', 'bar_gap_y', getGallerySettingVal('event', 'bar_gap', 6))} px
+                                                  </span>
+                                                </div>
+                                                <input
+                                                  type="range"
+                                                  min={0}
+                                                  max={30}
+                                                  value={getGallerySettingVal('event', 'bar_gap_y', getGallerySettingVal('event', 'bar_gap', 6))}
+                                                  onChange={(e) => updateGalleryLogoSetting('event', 'bar_gap_y', Number(e.target.value))}
+                                                  className="w-full accent-[var(--primary-accent)] cursor-pointer"
+                                                />
+                                              </div>
                                             </div>
 
                                             <div className="pt-2 border-t space-y-1.5" style={{ borderColor: 'var(--border-color)' }}>
@@ -5560,23 +5617,6 @@ export default function PhotoManager({ eventId, activeSubTab, onSubTabChange }: 
                                                   );
                                                 })}
                                               </div>
-                                            </div>
-
-                                            <div>
-                                              <div className="flex items-center justify-between mb-1">
-                                                <label className="block text-[10px] font-bold" style={{ color: 'var(--text-muted)' }}>Espacio con la barra inferior</label>
-                                                <span className="text-[10px] font-bold" style={{ color: 'var(--text-main)' }}>
-                                                  {getGallerySettingVal('event', 'bar_gap', 6)} px
-                                                </span>
-                                              </div>
-                                              <input
-                                                type="range"
-                                                min={0}
-                                                max={30}
-                                                value={getGallerySettingVal('event', 'bar_gap', 6)}
-                                                onChange={(e) => updateGalleryLogoSetting('event', 'bar_gap', Number(e.target.value))}
-                                                className="w-full accent-[var(--primary-accent)] cursor-pointer"
-                                              />
                                             </div>
                                           </div>
                                         </div>
@@ -5747,23 +5787,6 @@ export default function PhotoManager({ eventId, activeSubTab, onSubTabChange }: 
                                                   );
                                                 })}
                                               </div>
-                                            </div>
-
-                                            <div>
-                                              <div className="flex items-center justify-between mb-1">
-                                                <label className="block text-[10px] font-bold" style={{ color: 'var(--text-muted)' }}>Espacio con la barra inferior</label>
-                                                <span className="text-[10px] font-bold" style={{ color: 'var(--text-main)' }}>
-                                                  {getGallerySettingVal('event', 'bar_gap', 6)} px
-                                                </span>
-                                              </div>
-                                              <input
-                                                type="range"
-                                                min={0}
-                                                max={30}
-                                                value={getGallerySettingVal('event', 'bar_gap', 6)}
-                                                onChange={(e) => updateGalleryLogoSetting('event', 'bar_gap', Number(e.target.value))}
-                                                className="w-full accent-[var(--primary-accent)] cursor-pointer"
-                                              />
                                             </div>
                                           </div>
                                         </div>
