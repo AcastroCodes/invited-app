@@ -41,6 +41,7 @@ interface MobileSimulatorProps {
     getButtonStyles?: (hover?: boolean, type?: string) => React.CSSProperties;
     generateGradientString?: (data: any) => string;
     onSelectElement?: (subTab: 'fuentes' | 'fondos' | 'logos', target?: string) => void;
+    onNavigate?: (view: string) => void;
 }
 
 export default function MobileSimulator({
@@ -52,11 +53,16 @@ export default function MobileSimulator({
     getButtonStyles,
     generateGradientString,
     onSelectElement,
+    onNavigate,
 }: MobileSimulatorProps) {
     const settings = data?.settings || {};
     const [previewCodeInput, setPreviewCodeInput] = React.useState("");
     const [galleryLogoRatio, setGalleryLogoRatio] = React.useState<number>(1);
     const [galleryViewMode, setGalleryViewMode] = React.useState<'grid' | 'slider'>('grid');
+    const [sharePhotoOverride, setSharePhotoOverride] = React.useState<{ user: string; time: string; likes: number; img: string; grad: string } | null>(null);
+    React.useEffect(() => {
+        setSharePhotoOverride(null);
+    }, [previewView]);
 
     const isLandscape = previewOrientation === "horizontal";
 
@@ -617,7 +623,7 @@ export default function MobileSimulator({
     const isScreenGlass = settings.screen_glass_enabled ?? settings.welcome_screen_glass_enabled ?? false;
     const screenBgColor = settings.screen_bg_color || settings.welcome_screen_bg_color || "#0a0a0a";
     const screenBgOpacity = settings.screen_bg_opacity ?? settings.welcome_screen_bg_opacity ?? 100;
-    const isScreenMediaView = ["welcome", "gps", "registro", "share", "gallery"].includes(previewView);
+    const isScreenMediaView = ["precarga", "welcome", "gps", "registro", "share", "gallery"].includes(previewView);
 
     const screenOverlayBg = !isScreenGlass
         ? 'transparent'
@@ -2231,7 +2237,7 @@ export default function MobileSimulator({
                 })()}
 
                 {/* ===== VISTA COMPARTIR (MODAL SOBRE CÁMARA / GALERÍA) ===== */}
-                {previewView === "share" && (() => {
+                {(previewView === "share" || sharePhotoOverride !== null) && (() => {
                     const accentBg = settings.button_bg_color || settings.global_button_bg || "#6366F1";
                     const textFont = settings.global_text_font_family || "Inter";
                     const titleFont = settings.welcome_title_font_family || settings.global_title_font_family || "Inter";
@@ -2259,10 +2265,20 @@ export default function MobileSimulator({
                             {/* 1. Arriba: Foto tomada */}
                             <div className="relative w-full h-[215px] shrink-0 overflow-hidden bg-black">
                                 <img
-                                    src="/images/global-bg-vertical.jpg"
+                                    src={sharePhotoOverride?.img || "/images/global-bg-vertical.jpg"}
                                     alt="Foto tomada"
                                     className="w-full h-full object-cover"
                                 />
+                                {sharePhotoOverride && (
+                                    <button
+                                        type="button"
+                                        onClick={() => setSharePhotoOverride(null)}
+                                        className="absolute top-2 right-2 w-7 h-7 rounded-full bg-black/60 hover:bg-black/80 text-white flex items-center justify-center text-xs font-bold backdrop-blur-sm cursor-pointer z-30"
+                                        title="Volver a Galería"
+                                    >
+                                        ✕
+                                    </button>
+                                )}
                                 <div className="absolute inset-0 bg-gradient-to-t from-black/50 via-transparent to-black/25 pointer-events-none" />
                                 <div className="absolute top-2 right-2 w-6 h-6 rounded-full bg-black/50 backdrop-blur-md border border-white/20 flex items-center justify-center text-white text-[10px] font-bold cursor-pointer">
                                     ✕
@@ -2546,64 +2562,122 @@ export default function MobileSimulator({
                             />
                         )}
 
-                        <div className="flex-1 w-full px-2 overflow-hidden flex flex-col relative z-0 pt-3">
-                            {galleryViewMode === 'slider' ? (
-                                <div className="flex items-center gap-2.5 h-full pb-4 overflow-x-auto snap-x snap-mandatory no-scrollbar">
-                                    <div className="shrink-0 w-[85%] h-[82%] rounded-2xl overflow-hidden relative shadow-xl snap-center" style={{ backgroundColor: settings.gallery_card_bg_color || "#2A2A2C" }}>
-                                        <div className="absolute inset-0 bg-gradient-to-br from-black to-gray-800" />
-                                        <div className="absolute bottom-2 right-2 flex gap-1">
-                                            <div className="w-6 h-6 rounded-full bg-gradient-to-tr from-orange-500 to-red-500 flex items-center justify-center"><Aperture size={10} color="white" /></div>
-                                            <div className="w-6 h-6 rounded-full bg-gradient-to-tr from-orange-500 to-red-500 flex items-center justify-center"><MessageCircle size={10} color="white" /></div>
-                                            <div className="w-6 h-6 rounded-full bg-gradient-to-tr from-orange-500 to-red-500 flex items-center justify-center relative">
-                                                <Heart size={10} color="white" />
-                                                <div className="absolute -top-1 -right-1 bg-red-600 rounded-full w-3 h-3 flex items-center justify-center text-[6px] text-white font-bold">1</div>
-                                            </div>
-                                        </div>
-                                        <div className="absolute bottom-0 left-0 w-full p-2 bg-gradient-to-t from-black/80 to-transparent">
-                                            <span className="text-[8px] font-bold text-white uppercase">ACASTROPC</span>
-                                        </div>
-                                    </div>
-                                    <div className="shrink-0 w-[85%] h-[82%] rounded-2xl overflow-hidden relative shadow-xl snap-center flex items-center justify-center" style={{ backgroundColor: settings.gallery_card_bg_color || "#f0f0f0" }}>
-                                        <div className="absolute inset-0 bg-gradient-to-br from-orange-200 to-pink-200 opacity-60" />
-                                        <span className="text-[9px] font-black text-gray-800 uppercase tracking-widest relative z-10">Foto 2</span>
-                                    </div>
-                                    <div className="shrink-0 w-[85%] h-[82%] rounded-2xl overflow-hidden relative shadow-xl snap-center flex items-center justify-center" style={{ backgroundColor: settings.gallery_card_bg_color || "#f0f0f0" }}>
-                                        <div className="absolute inset-0 bg-gradient-to-br from-purple-200 to-blue-200 opacity-60" />
-                                        <span className="text-[9px] font-black text-gray-800 uppercase tracking-widest relative z-10">Foto 3</span>
-                                    </div>
+                        <div className="flex-1 w-full px-2.5 overflow-hidden flex flex-col relative z-0 pt-3">
+                            {settings.gallery_title && (
+                                <div className="flex items-center justify-between px-1 pb-2 shrink-0">
+                                    <span className="text-[11px] font-extrabold tracking-tight text-white/95 drop-shadow-sm truncate">
+                                        {settings.gallery_title}
+                                    </span>
+                                    <span className="text-[9px] font-bold px-2 py-0.5 rounded-full bg-white/15 text-white/90 backdrop-blur-sm">
+                                        6 fotos
+                                    </span>
                                 </div>
-                            ) : (
-                            <div className="grid grid-cols-2 gap-2 h-full pb-16">
-                                <div className="rounded-xl overflow-hidden relative shadow-lg col-span-2" style={{ backgroundColor: settings.gallery_card_bg_color || "#2A2A2C", height: "120px" }}>
-                                    <div className="absolute inset-0 bg-gradient-to-br from-black to-gray-800" />
-                                    <div className="absolute bottom-2 right-2 flex gap-1">
-                                        <div className="w-6 h-6 rounded-full bg-gradient-to-tr from-orange-500 to-red-500 flex items-center justify-center">
-                                            <Aperture size={10} color="white" />
-                                        </div>
-                                        <div className="w-6 h-6 rounded-full bg-gradient-to-tr from-orange-500 to-red-500 flex items-center justify-center">
-                                            <MessageCircle size={10} color="white" />
-                                        </div>
-                                        <div className="w-6 h-6 rounded-full bg-gradient-to-tr from-orange-500 to-red-500 flex items-center justify-center relative">
-                                            <Heart size={10} color="white" />
-                                            <div className="absolute -top-1 -right-1 bg-red-600 rounded-full w-3 h-3 flex items-center justify-center text-[6px] text-white font-bold">1</div>
-                                        </div>
-                                    </div>
-                                    <div className="absolute bottom-0 left-0 w-full p-1 bg-gradient-to-t from-black/80 to-transparent">
-                                        <span className="text-[7px] font-bold text-white uppercase ml-1">ACASTROPC</span>
-                                    </div>
-                                </div>
-
-                                <div className="rounded-xl overflow-hidden relative shadow-lg flex items-center justify-center" style={{ backgroundColor: settings.gallery_card_bg_color || "#f0f0f0", height: "120px" }}>
-                                    <div className="absolute inset-0 bg-gradient-to-br from-orange-200 to-pink-200 opacity-60" />
-                                    <span className="text-[8px] font-black text-gray-800 uppercase tracking-widest relative z-10">Cargando...</span>
-                                </div>
-
-                                <div className="rounded-xl overflow-hidden relative shadow-lg flex items-center justify-center" style={{ backgroundColor: settings.gallery_card_bg_color || "#f0f0f0", height: "120px" }}>
-                                    <div className="absolute inset-0 bg-gradient-to-br from-purple-200 to-blue-200 opacity-60" />
-                                    <span className="text-[8px] font-black text-gray-800 uppercase tracking-widest relative z-10">Cargando...</span>
-                                </div>
-                            </div>
                             )}
+
+                            {(() => {
+                                const samplePhotos = [
+                                    { id: 1, user: 'acastropc', time: 'Hace 2m', likes: 12, img: 'https://images.unsplash.com/photo-1511795409834-ef04bbd61622?w=500&q=80', grad: 'from-rose-500/80 to-orange-500/80' },
+                                    { id: 2, user: 'mariag', time: 'Hace 5m', likes: 8, img: 'https://images.unsplash.com/photo-1519741497674-611481863552?w=500&q=80', grad: 'from-amber-500/80 to-pink-500/80' },
+                                    { id: 3, user: 'carlos_v', time: 'Hace 9m', likes: 15, img: 'https://images.unsplash.com/photo-1530103862676-de8c9debad1d?w=500&q=80', grad: 'from-indigo-500/80 to-purple-500/80' },
+                                    { id: 4, user: 'sofia.r', time: 'Hace 14m', likes: 6, img: 'https://images.unsplash.com/photo-1492684223066-81342ee5ff30?w=500&q=80', grad: 'from-emerald-500/80 to-teal-500/80' },
+                                    { id: 5, user: 'daniel_m', time: 'Hace 21m', likes: 19, img: 'https://images.unsplash.com/photo-1519225421980-715cb0215aed?w=500&q=80', grad: 'from-sky-500/80 to-blue-600/80' },
+                                    { id: 6, user: 'lucia.p', time: 'Hace 30m', likes: 4, img: 'https://images.unsplash.com/photo-1527529482837-4698179dc6ce?w=500&q=80', grad: 'from-fuchsia-500/80 to-rose-500/80' },
+                                ];
+
+                                if (galleryViewMode === 'slider') {
+                                    return (
+                                        <div
+                                            className="flex items-center gap-3 flex-1 min-h-0 pb-3 overflow-x-auto snap-x snap-mandatory no-scrollbar px-0.5 cursor-grab active:cursor-grabbing select-none"
+                                            onMouseDown={(e) => {
+                                                const el = e.currentTarget;
+                                                el.dataset.dragging = '1';
+                                                el.dataset.moved = '0';
+                                                el.dataset.startX = String(e.pageX - el.offsetLeft);
+                                                el.dataset.scrollLeft = String(el.scrollLeft);
+                                            }}
+                                            onMouseLeave={(e) => {
+                                                e.currentTarget.dataset.dragging = '0';
+                                            }}
+                                            onMouseUp={(e) => {
+                                                e.currentTarget.dataset.dragging = '0';
+                                            }}
+                                            onMouseMove={(e) => {
+                                                const el = e.currentTarget;
+                                                if (el.dataset.dragging !== '1') return;
+                                                e.preventDefault();
+                                                const x = e.pageX - el.offsetLeft;
+                                                const walk = (x - Number(el.dataset.startX || 0)) * 1.4;
+                                                if (Math.abs(walk) > 4) el.dataset.moved = '1';
+                                                el.scrollLeft = Number(el.dataset.scrollLeft || 0) - walk;
+                                            }}
+                                        >
+                                            {samplePhotos.map((p) => (
+                                                <div
+                                                    key={p.id}
+                                                    onClick={(e) => {
+                                                        if (e.currentTarget.parentElement?.dataset.moved === '1') return;
+                                                        setSharePhotoOverride(p);
+                                                    }}
+                                                    className="shrink-0 w-[86%] h-[92%] rounded-2xl overflow-hidden relative shadow-2xl snap-center border border-white/15 cursor-pointer"
+                                                    style={{ backgroundColor: settings.gallery_card_bg_color || '#1f1f23' }}
+                                                >
+                                                    <div className={`absolute inset-0 bg-gradient-to-br ${p.grad}`} />
+                                                    <img
+                                                        src={p.img}
+                                                        alt={p.user}
+                                                        draggable={false}
+                                                        className="absolute inset-0 w-full h-full object-cover pointer-events-none"
+                                                        onError={(e) => { (e.currentTarget as HTMLImageElement).style.display = 'none'; }}
+                                                    />
+                                                    <div className="absolute inset-x-0 bottom-0 p-2.5 bg-gradient-to-t from-black/85 via-black/45 to-transparent flex items-end justify-between gap-2">
+                                                        <div className="min-w-0">
+                                                            <p className="text-[10px] font-extrabold text-white tracking-wide truncate">@{p.user}</p>
+                                                            <p className="text-[8px] text-white/70 font-medium">{p.time}</p>
+                                                        </div>
+                                                        <div className="flex items-center gap-1.5 shrink-0">
+                                                            <div className="h-6 px-2 rounded-full bg-white/15 backdrop-blur-md flex items-center gap-1 text-white">
+                                                                <Heart size={10} className="fill-rose-500 text-rose-500" />
+                                                                <span className="text-[9px] font-bold">{p.likes}</span>
+                                                            </div>
+                                                            <div className="w-6 h-6 rounded-full bg-white/15 backdrop-blur-md flex items-center justify-center text-white">
+                                                                <MessageCircle size={10} />
+                                                            </div>
+                                                        </div>
+                                                    </div>
+                                                </div>
+                                            ))}
+                                        </div>
+                                    );
+                                }
+
+                                return (
+                                    <div className="grid grid-cols-2 gap-2 flex-1 min-h-0 overflow-y-auto no-scrollbar pb-4 content-start">
+                                        {samplePhotos.map((p) => (
+                                            <div
+                                                key={p.id}
+                                                onClick={() => setSharePhotoOverride(p)}
+                                                className="rounded-xl overflow-hidden relative shadow-md border border-white/10 aspect-[4/5] cursor-pointer hover:brightness-110 transition"
+                                                style={{ backgroundColor: settings.gallery_card_bg_color || '#1f1f23' }}
+                                            >
+                                                <div className={`absolute inset-0 bg-gradient-to-br ${p.grad}`} />
+                                                <img
+                                                    src={p.img}
+                                                    alt={p.user}
+                                                    className="absolute inset-0 w-full h-full object-cover"
+                                                    onError={(e) => { (e.currentTarget as HTMLImageElement).style.display = 'none'; }}
+                                                />
+                                                <div className="absolute top-1.5 right-1.5 px-1.5 py-0.5 rounded-full bg-black/45 backdrop-blur-sm flex items-center gap-1">
+                                                    <Heart size={8} className="fill-rose-500 text-rose-500" />
+                                                    <span className="text-[8px] font-bold text-white">{p.likes}</span>
+                                                </div>
+                                                <div className="absolute inset-x-0 bottom-0 p-1.5 bg-gradient-to-t from-black/80 via-black/35 to-transparent">
+                                                    <span className="text-[8px] font-bold text-white tracking-wide block truncate">@{p.user}</span>
+                                                </div>
+                                            </div>
+                                        ))}
+                                    </div>
+                                );
+                            })()}
                         </div>
 
                         {/* Barra inferior estilo cámara con el logo del evento en el círculo central */}
@@ -2764,6 +2838,7 @@ export default function MobileSimulator({
                                     style={{ width: `calc(50% - ${scoopHalf - (isRectLogo ? sideSpan / 2 : 7.5)}px)` }}
                                 >
                                     <div
+                                        onClick={() => onNavigate?.('camera')}
                                         className="w-7 h-7 flex items-center justify-center cursor-pointer transition-transform active:scale-95 select-none"
                                         style={barBtnStyle}
                                         title="Regresar"

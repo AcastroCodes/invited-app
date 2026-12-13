@@ -117,9 +117,9 @@ function updateEnv(ip, vitePort, laravelPort) {
     }
 
     if (envContent.includes('VITE_DEV_DOMAIN=')) {
-        envContent = envContent.replace(/^VITE_DEV_DOMAIN=.*/m, `VITE_DEV_DOMAIN=localhost`);
+        envContent = envContent.replace(/^VITE_DEV_DOMAIN=.*/m, `VITE_DEV_DOMAIN=${ip}`);
     } else {
-        envContent += `\nVITE_DEV_DOMAIN=localhost`;
+        envContent += `\nVITE_DEV_DOMAIN=${ip}`;
     }
 
     const statefulDomains = `localhost,localhost:8000,localhost:5173,localhost:${vitePort},127.0.0.1,127.0.0.1:8000,127.0.0.1:5173,127.0.0.1:${vitePort},127.0.0.1:${laravelPort},${ip},${ip}:8000,${ip}:5173,${ip}:${vitePort},${ip}:${laravelPort}`;

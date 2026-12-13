@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import { useParams, useNavigate, useLocation } from 'react-router-dom';
 import {
   ArrowLeft,
@@ -507,7 +508,7 @@ export default function EventConfig() {
             {(() => {
               const targetPath =
                 photoSubTab === 'app_movil'
-                  ? `/e/${event.id}/photos`
+                  ? `/photos/${event.code || event.id}`
                   : `/e/${event.id}/display`;
 
               const fullUrl = `${window.location.origin}${targetPath}`;
@@ -545,10 +546,10 @@ export default function EventConfig() {
                   </button>
 
                   {/* MODAL CÓDIGO QR */}
-                  {showQrModal && (
-                    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-xs">
+                  {showQrModal && createPortal(
+                    <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/50 p-4 backdrop-blur-xs">
                       <div
-                        className="relative w-full max-w-sm rounded-md shadow-2xl overflow-hidden p-6 text-center space-y-5 border-y-2 border-l-[3px]"
+                        className="relative w-full max-w-sm rounded-2xl shadow-2xl overflow-hidden p-6 text-center space-y-5 border-2"
                         style={{
                           backgroundColor: 'var(--bg-card)',
                           borderColor: 'var(--primary-accent)',
@@ -601,7 +602,8 @@ export default function EventConfig() {
                           </a>
                         </div>
                       </div>
-                    </div>
+                    </div>,
+                    document.body
                   )}
                 </>
               );

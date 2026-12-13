@@ -16,6 +16,19 @@ Route::middleware('auth:sanctum')->group(function () {
         return $request->user();
     });
 
+Route::get('/public/events/{id}/photos-config', function ($id) {
+    $event = \App\Models\Event::with('partner')
+        ->where('code', $id)
+        ->orWhere('id', $id)
+        ->firstOrFail();
+    $appSettings = is_array($event->partner?->mobile_settings) ? $event->partner->mobile_settings : [];
+    $eventSettings = is_array($event->mobile_settings) ? $event->mobile_settings : [];
+    return response()->json([
+        'event' => $event,
+        'settings' => array_merge($appSettings, $eventSettings),
+    ]);
+});
+
     Route::apiResource('partners', PartnerController::class);
     Route::apiResource('users', UserController::class);
     Route::apiResource('events', EventController::class);
@@ -41,4 +54,17 @@ Route::middleware('auth:sanctum')->group(function () {
 
     // Mobile App Templates
     Route::apiResource('mobile-templates', App\Http\Controllers\Api\MobileTemplateController::class);
+});
+
+Route::get('/public/events/{id}/photos-config', function ($id) {
+    $event = \App\Models\Event::with('partner')
+        ->where('code', $id)
+        ->orWhere('id', $id)
+        ->firstOrFail();
+    $appSettings = is_array($event->partner?->mobile_settings) ? $event->partner->mobile_settings : [];
+    $eventSettings = is_array($event->mobile_settings) ? $event->mobile_settings : [];
+    return response()->json([
+        'event' => $event,
+        'settings' => array_merge($appSettings, $eventSettings),
+    ]);
 });

@@ -17,6 +17,7 @@ import GuestList from './pages/events/GuestList.tsx';
 import TableList from './pages/events/TableList.tsx';
 import InvitationDesigner from './pages/events/InvitationDesigner.tsx';
 import InvitationViewer from './pages/events/InvitationViewer.tsx';
+import PublicEventPhotos from './pages/events/PublicEventPhotos.tsx';
 import AppMovilList from './pages/AppMovilList.tsx';
 import AppMovilConfig from './pages/AppMovilConfig.tsx';
 
@@ -67,6 +68,7 @@ function App() {
                             <Route path="/" element={<Index />} />
                             <Route path="/login" element={<Login />} />
                             <Route path="/v/:id" element={<InvitationViewer />} />
+                            <Route path="/photos/:id" element={<PublicEventPhotos />} />
                             
                             <Route element={<AppLayout />}>
                                 <Route path="/dashboard" element={<Dashboard />} />
