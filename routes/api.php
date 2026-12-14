@@ -16,15 +16,49 @@ Route::middleware('auth:sanctum')->group(function () {
         return $request->user();
     });
 
+Route::get('/events/check-code', function (\Illuminate\Http\Request $request) {
+    $code = strtoupper(trim((string) $request->query('code', '')));
+    $ignoreId = $request->query('ignore_id');
+    if ($code === '') {
+        return response()->json(['available' => false]);
+    }
+    $query = \App\Models\Event::where('code', $code);
+    if ($ignoreId) {
+        $query->where('id', '!=', $ignoreId);
+    }
+    return response()->json(['available' => !$query->exists()]);
+});
+
+Route::get('/public/app-movil-config', function () {
+    try {
+        $row = \Illuminate\Support\Facades\DB::table('mobile_templates')->orderByDesc('id')->first();
+        $raw = $row?->settings ?? $row?->data ?? $row?->config ?? '[]';
+        $settings = is_string($raw) ? (json_decode($raw, true) ?: []) : (is_array($raw) ? $raw : []);
+        return response()->json(['settings' => $settings]);
+    } catch (\Throwable $e) {
+        return response()->json(['settings' => []]);
+    }
+});
+
 Route::get('/public/events/{id}/photos-config', function ($id) {
     $event = \App\Models\Event::with('partner')
-        ->where('code', $id)
+        ->whereRaw('UPPER(code) = ?', [strtoupper((string) $id)])
         ->orWhere('id', $id)
         ->firstOrFail();
-    $appSettings = is_array($event->partner?->mobile_settings) ? $event->partner->mobile_settings : [];
+    $appSettings = [];
+    try {
+        $row = $event->mobile_template_id
+            ? \Illuminate\Support\Facades\DB::table('mobile_templates')->where('id', $event->mobile_template_id)->first()
+            : \Illuminate\Support\Facades\DB::table('mobile_templates')->orderByDesc('id')->first();
+        $raw = $row?->settings ?? $row?->data ?? $row?->config ?? '[]';
+        $appSettings = is_string($raw) ? (json_decode($raw, true) ?: []) : (is_array($raw) ? $raw : []);
+    } catch (\Throwable $e) {
+        $appSettings = [];
+    }
     $eventSettings = is_array($event->mobile_settings) ? $event->mobile_settings : [];
     return response()->json([
         'event' => $event,
+        'app_settings' => $appSettings,
         'settings' => array_merge($appSettings, $eventSettings),
     ]);
 });
@@ -56,15 +90,49 @@ Route::get('/public/events/{id}/photos-config', function ($id) {
     Route::apiResource('mobile-templates', App\Http\Controllers\Api\MobileTemplateController::class);
 });
 
+Route::get('/events/check-code', function (\Illuminate\Http\Request $request) {
+    $code = strtoupper(trim((string) $request->query('code', '')));
+    $ignoreId = $request->query('ignore_id');
+    if ($code === '') {
+        return response()->json(['available' => false]);
+    }
+    $query = \App\Models\Event::where('code', $code);
+    if ($ignoreId) {
+        $query->where('id', '!=', $ignoreId);
+    }
+    return response()->json(['available' => !$query->exists()]);
+});
+
+Route::get('/public/app-movil-config', function () {
+    try {
+        $row = \Illuminate\Support\Facades\DB::table('mobile_templates')->orderByDesc('id')->first();
+        $raw = $row?->settings ?? $row?->data ?? $row?->config ?? '[]';
+        $settings = is_string($raw) ? (json_decode($raw, true) ?: []) : (is_array($raw) ? $raw : []);
+        return response()->json(['settings' => $settings]);
+    } catch (\Throwable $e) {
+        return response()->json(['settings' => []]);
+    }
+});
+
 Route::get('/public/events/{id}/photos-config', function ($id) {
     $event = \App\Models\Event::with('partner')
-        ->where('code', $id)
+        ->whereRaw('UPPER(code) = ?', [strtoupper((string) $id)])
         ->orWhere('id', $id)
         ->firstOrFail();
-    $appSettings = is_array($event->partner?->mobile_settings) ? $event->partner->mobile_settings : [];
+    $appSettings = [];
+    try {
+        $row = $event->mobile_template_id
+            ? \Illuminate\Support\Facades\DB::table('mobile_templates')->where('id', $event->mobile_template_id)->first()
+            : \Illuminate\Support\Facades\DB::table('mobile_templates')->orderByDesc('id')->first();
+        $raw = $row?->settings ?? $row?->data ?? $row?->config ?? '[]';
+        $appSettings = is_string($raw) ? (json_decode($raw, true) ?: []) : (is_array($raw) ? $raw : []);
+    } catch (\Throwable $e) {
+        $appSettings = [];
+    }
     $eventSettings = is_array($event->mobile_settings) ? $event->mobile_settings : [];
     return response()->json([
         'event' => $event,
+        'app_settings' => $appSettings,
         'settings' => array_merge($appSettings, $eventSettings),
     ]);
 });

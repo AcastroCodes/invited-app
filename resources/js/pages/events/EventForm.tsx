@@ -123,6 +123,7 @@ const EVENT_TYPES = [
 
 interface FormData {
   name: string;
+  code: string;
   event_type: string;
   event_date: string;
   event_time: string;
@@ -147,6 +148,7 @@ export default function EventForm() {
 
   const [form, setForm] = useState<FormData>({
     name: '',
+    code: '',
     event_type: 'wedding',
     event_date: '',
     event_time: '18:00',
@@ -173,6 +175,7 @@ export default function EventForm() {
         const parsedItinerary = Array.isArray(ev.itinerary) ? ev.itinerary : [];
         setForm({
           name: ev.name || '',
+          code: ev.code || '',
           event_type: ev.event_type || 'wedding',
           event_date: datePart,
           event_time: ev.event_date ? ev.event_date.slice(11, 16) : '18:00',
@@ -203,6 +206,7 @@ export default function EventForm() {
     const newItem: ItineraryItem = {
       id: newItemId,
       name: '',
+    code: '',
       date: form.event_date || '',
       start_time: '18:00',
       end_time: '22:00',
@@ -240,11 +244,53 @@ export default function EventForm() {
     return Object.keys(errs).length === 0;
   };
 
+  const [codeTouched, setCodeTouched] = useState(false);
+  const [codeStatus, setCodeStatus] = useState<'idle' | 'checking' | 'available' | 'taken'>('idle');
+
+  const generateCodeFromName = (rawName: string) =>
+    rawName
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .toUpperCase()
+      .replace(/[^A-Z0-9]+/g, '')
+      .slice(0, 20);
+
+  const checkCodeAvailability = async (rawCode: string) => {
+    const clean = rawCode.trim().toUpperCase();
+    if (!clean) {
+      setCodeStatus('idle');
+      return;
+    }
+    setCodeStatus('checking');
+    try {
+      const res = await fetch(`/api/events/check-code?code=${encodeURIComponent(clean)}&ignore_id=${id || ''}`);
+      const json = await res.json();
+      if (json.available) {
+        setCodeStatus('available');
+        setErrors((prev) => ({ ...prev, code: undefined }));
+      } else {
+        setCodeStatus('taken');
+        setErrors((prev) => ({ ...prev, code: 'Este código ya está registrado en otro evento' }));
+      }
+    } catch {
+      setCodeStatus('idle');
+    }
+  };
+
   const handleChange = (
     e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>
   ) => {
     const { name, value } = e.target;
-    setForm((prev) => ({ ...prev, [name]: value }));
+    if (name === 'code') {
+      setCodeTouched(true);
+      setCodeStatus('idle');
+      const clean = value.toUpperCase().replace(/[^A-Z0-9_-]/g, '').slice(0, 20);
+      setForm((prev) => ({ ...prev, code: clean }));
+    } else if (name === 'name' && !isEdit && !codeTouched) {
+      setForm((prev) => ({ ...prev, name: value, code: generateCodeFromName(value) }));
+    } else {
+      setForm((prev) => ({ ...prev, [name]: value }));
+    }
     if (errors[name as keyof FormErrors]) {
       setErrors((prev) => ({ ...prev, [name]: undefined }));
     }
@@ -258,6 +304,7 @@ export default function EventForm() {
     try {
       const payload = {
         name: form.name.trim(),
+        code: form.code.trim().toUpperCase(),
         event_type: form.event_type,
         event_date: `${form.event_date} ${form.event_time || '18:00'}:00`,
         location: form.location.trim(),
@@ -317,8 +364,8 @@ export default function EventForm() {
             Información General
           </h2>
 
-          <div className="grid gap-5 sm:grid-cols-2">
-            <div>
+          <div className="grid gap-5 sm:grid-cols-3">
+            <div className="sm:col-span-2">
               <label htmlFor="name" className="mb-1.5 block text-sm font-medium text-text dark:text-text-dark">
                 Nombre del Evento
               </label>
@@ -338,6 +385,34 @@ export default function EventForm() {
               {errors.name && <p className="mt-1 text-xs text-red-500">{errors.name}</p>}
             </div>
 
+            <div>
+              <div className="mb-1.5 flex items-center justify-between">
+                <label htmlFor="code" className="block text-sm font-medium text-text dark:text-text-dark">
+                  Código del Evento
+                </label>
+                {codeStatus === 'checking' && <span className="text-[11px] text-text-secondary">Verificando...</span>}
+                {codeStatus === 'available' && <span className="text-[11px] font-semibold text-emerald-500">✓ Disponible</span>}
+              </div>
+              <input
+                id="code"
+                name="code"
+                type="text"
+                value={form.code}
+                onChange={handleChange}
+                onBlur={() => checkCodeAvailability(form.code)}
+                placeholder="Ej: CAMILA15"
+                maxLength={20}
+                className={`w-full rounded-lg border bg-surface dark:bg-surface-dark px-3.5 py-2.5 text-sm uppercase tracking-wider text-text dark:text-text-dark placeholder:text-text-secondary outline-none transition-colors ${
+                  errors.code
+                    ? 'border-red-500 focus:border-red-500'
+                    : 'border-border dark:border-border-dark focus:border-primary-500'
+                }`}
+              />
+              {errors.code && <p className="mt-1 text-xs text-red-500">{errors.code}</p>}
+            </div>
+          </div>
+
+          <div className="grid gap-5 sm:grid-cols-2">
             <div>
               <label htmlFor="event_type" className="mb-1.5 block text-sm font-medium text-text dark:text-text-dark">
                 Tipo de Evento

@@ -12,15 +12,17 @@ function getLocalIp() {
     const interfaces = os.networkInterfaces();
     let bestIp = '127.0.0.1';
     for (const name of Object.keys(interfaces)) {
-        if (/vEthernet|VirtualBox|VMware|WSL|Loopback/i.test(name)) {
+        if (/vEthernet|VirtualBox|VMware|WSL|Loopback|Hyper-V|Default Switch/i.test(name)) {
             continue;
         }
         for (const iface of interfaces[name]) {
             if (iface.family === 'IPv4' && !iface.internal) {
-                if (iface.address.startsWith('192.168.') || iface.address.startsWith('10.')) {
+                if (iface.address.startsWith('192.168.')) {
                     return iface.address;
                 }
-                bestIp = iface.address;
+                if (iface.address.startsWith('10.') && bestIp === '127.0.0.1') {
+                    bestIp = iface.address;
+                }
             }
         }
     }

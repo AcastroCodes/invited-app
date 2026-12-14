@@ -22,6 +22,7 @@ import {
   Sliders,
   Tv,
   X,
+  QrCode,
 } from 'lucide-react';
 import InvitationManager from '../../components/events/InvitationManager';
 import GuestManager from '../../components/events/GuestManager';
@@ -331,6 +332,14 @@ export default function EventConfig() {
               </h1>
 
               <div className="mt-0.5 flex flex-wrap items-center gap-x-6 gap-y-2 text-sm" style={{ color: 'var(--text-muted)' }}>
+                {event.code && (
+                  <div className="flex items-center gap-1.5">
+                    <QrCode size={15} style={{ color: 'var(--primary-accent)' }} />
+                    <span className="font-bold tracking-wider uppercase" style={{ color: 'var(--text-main)' }}>
+                      {event.code}
+                    </span>
+                  </div>
+                )}
                 <div className="flex items-center gap-1.5">
                   <Calendar size={15} style={{ color: 'var(--primary-accent)' }} />
                   <span>{computeEventDateRange(event.itinerary || []) || formatDate(event.event_date)}</span>
@@ -516,7 +525,7 @@ export default function EventConfig() {
 
               const qrTitle =
                 photoSubTab === 'app_movil'
-                  ? 'Móvil'
+                  ? (event.code || 'Móvil')
                   : 'Pantalla';
 
               return (

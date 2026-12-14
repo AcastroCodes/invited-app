@@ -9,6 +9,7 @@ class Event extends Model
     protected $fillable = [
         'partner_id',
         'name',
+        'code',
         'event_type',
         'event_date',
         'location',

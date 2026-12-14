@@ -18,6 +18,8 @@ class EventController extends Controller
         $validated = $request->validate([
             'name' => 'required|string',
             'event_type' => 'required|string',
+            'code' => 'nullable|string|max:20|unique:events,code,' . $event->id,
+            'code' => 'nullable|string|max:20|unique:events,code' . (isset($event) ? ',' . $event->id : ''),
             'event_date' => 'required|date',
             'latitude' => 'nullable|numeric',
             'longitude' => 'nullable|numeric',
@@ -81,6 +83,7 @@ class EventController extends Controller
             'event_type' => 'sometimes|required|string',
             'event_date' => 'sometimes|required|date',
             'location' => 'nullable|string',
+            'code' => 'nullable|string|max:20|unique:events,code,' . $event->id,
             'latitude' => 'nullable|numeric',
             'longitude' => 'nullable|numeric',
             'itinerary' => 'nullable',

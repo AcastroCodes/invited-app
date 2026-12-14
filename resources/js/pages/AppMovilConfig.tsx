@@ -4,6 +4,7 @@ import {
   Palette,
   Image as ImageIcon,
   Hourglass,
+  MessageCircle,
   QrCode,
   Minus,
   Plus,
@@ -402,6 +403,7 @@ export default function AppMovilConfig() {
               {[
                 { id: 'precarga', label: 'Precarga', icon: Hourglass },
                 { id: 'qr', label: 'QR', icon: QrCode },
+                { id: 'verificar', label: 'Mensaje', icon: MessageCircle },
               ].map((viewItem) => {
                 const Icon = viewItem.icon;
                 const isActive = previewView === viewItem.id;

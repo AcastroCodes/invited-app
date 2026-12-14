@@ -1,4 +1,5 @@
 import React from "react";
+import jsQR from "jsqr";
 import {
     Camera,
     GalleryHorizontal,
@@ -42,6 +43,9 @@ interface MobileSimulatorProps {
     generateGradientString?: (data: any) => string;
     onSelectElement?: (subTab: 'fuentes' | 'fondos' | 'logos', target?: string) => void;
     onNavigate?: (view: string) => void;
+    onQrScanned?: (code: string) => void;
+    verifyTitle?: string;
+    verifySubtitle?: string;
 }
 
 export default function MobileSimulator({
@@ -54,11 +58,76 @@ export default function MobileSimulator({
     generateGradientString,
     onSelectElement,
     onNavigate,
+    onQrScanned,
+    verifyTitle,
+    verifySubtitle,
 }: MobileSimulatorProps) {
     const settings = data?.settings || {};
     const [previewCodeInput, setPreviewCodeInput] = React.useState("");
+    React.useEffect(() => {
+        if (event?.code) {
+            setPreviewCodeInput(String(event.code).toUpperCase());
+        }
+    }, [event?.code]);
     const [galleryLogoRatio, setGalleryLogoRatio] = React.useState<number>(1);
     const [galleryViewMode, setGalleryViewMode] = React.useState<'grid' | 'slider'>('grid');
+    const qrVideoRef = React.useRef<HTMLVideoElement | null>(null);
+    const cameraVideoRef = React.useRef<HTMLVideoElement | null>(null);
+    const onQrScannedRef = React.useRef(onQrScanned);
+    onQrScannedRef.current = onQrScanned;
+
+    React.useEffect(() => {
+        if ((previewView !== 'qr' && previewView !== 'camera') || !onNavigate) return;
+        let stream: MediaStream | null = null;
+        let cancelled = false;
+        let scanTimer: ReturnType<typeof setInterval> | null = null;
+        const canvas = document.createElement('canvas');
+        const ctx = canvas.getContext('2d', { willReadFrequently: true });
+
+        navigator.mediaDevices
+            ?.getUserMedia({ video: { facingMode: 'environment' }, audio: false })
+            .then((s) => {
+                if (cancelled) {
+                    s.getTracks().forEach((t) => t.stop());
+                    return;
+                }
+                stream = s;
+                if (previewView === 'qr' && qrVideoRef.current) {
+                    qrVideoRef.current.srcObject = s;
+                    qrVideoRef.current.play().catch(() => {});
+                    if (onQrScannedRef.current) {
+                        scanTimer = setInterval(() => {
+                            const video = qrVideoRef.current;
+                            if (!video || video.readyState < 2 || !ctx || video.videoWidth === 0) return;
+                            canvas.width = video.videoWidth;
+                            canvas.height = video.videoHeight;
+                            ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+                            const imgData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+                            const qr = jsQR(imgData.data, imgData.width, imgData.height, { inversionAttempts: 'attemptBoth' });
+                            if (qr?.data) {
+                                const raw = qr.data.trim();
+                                const match = raw.match(/\/(?:photos|e)\/([^/?#]+)/i);
+                                const code = match ? match[1] : raw;
+                                if (code && onQrScannedRef.current) {
+                                    if (scanTimer) clearInterval(scanTimer);
+                                    onQrScannedRef.current(code);
+                                }
+                            }
+                        }, 300);
+                    }
+                }
+                if (previewView === 'camera' && cameraVideoRef.current) {
+                    cameraVideoRef.current.srcObject = s;
+                    cameraVideoRef.current.play().catch(() => {});
+                }
+            })
+            .catch(() => {});
+        return () => {
+            cancelled = true;
+            if (scanTimer) clearInterval(scanTimer);
+            if (stream) stream.getTracks().forEach((t) => t.stop());
+        };
+    }, [previewView]);
     const [sharePhotoOverride, setSharePhotoOverride] = React.useState<{ user: string; time: string; likes: number; img: string; grad: string } | null>(null);
     React.useEffect(() => {
         setSharePhotoOverride(null);
@@ -623,14 +692,14 @@ export default function MobileSimulator({
     const isScreenGlass = settings.screen_glass_enabled ?? settings.welcome_screen_glass_enabled ?? false;
     const screenBgColor = settings.screen_bg_color || settings.welcome_screen_bg_color || "#0a0a0a";
     const screenBgOpacity = settings.screen_bg_opacity ?? settings.welcome_screen_bg_opacity ?? 100;
-    const isScreenMediaView = ["precarga", "welcome", "gps", "registro", "share", "gallery"].includes(previewView);
+    const isScreenMediaView = ["precarga", "verificar", "welcome", "gps", "registro", "share", "gallery"].includes(previewView);
 
     const screenOverlayBg = !isScreenGlass
         ? 'transparent'
         : applyColorOpacity(screenBgColor, screenBgOpacity, 0.5);
 
     return (
-        <div className="w-full h-full relative flex flex-col overflow-hidden bg-black rounded-[10px]">
+        <div className={`w-full h-full relative flex flex-col overflow-hidden bg-black ${onNavigate ? '' : 'rounded-[10px]'}`}>
             {/* cFondo_App — static background */}
             <div
                 className={`absolute inset-0 z-0 bg-cover bg-center transition-opacity duration-[800ms] ease-in-out ${previewView === "camera" ? "opacity-0" : "opacity-100"}`}
@@ -683,11 +752,15 @@ export default function MobileSimulator({
                 className={`relative z-20 flex flex-col items-center justify-between w-full h-full transition-all duration-300 ${isLandscape ? "rotate-90" : ""}`}
             >
                 {/* ===== VISTA PRECARGA / SPLASH ===== */}
-                {previewView === "precarga" && (() => {
+                {(previewView === "precarga" || previewView === "verificar") && (() => {
                     const eventCfg = getLogoConfig('event', 'precarga');
                     const partnerCfg = getLogoConfig('partner', 'precarga');
-                    const precargaTitle = settings.welcome_precarga_text || settings.precarga_title || "Cargando";
-                    const precargaSubtitle = settings.precarga_subtitle || "Espere por favor";
+                    const precargaTitle = previewView === "verificar"
+                        ? (verifyTitle || "Verificando evento")
+                        : (settings.welcome_precarga_text || settings.precarga_title || "Cargando");
+                    const precargaSubtitle = previewView === "verificar"
+                        ? (verifySubtitle || "Comprobando código y disponibilidad...")
+                        : (settings.precarga_subtitle || "Espere por favor");
                     const showLogo = settings.precarga_show_logo ?? settings.partner_logo_show_precarga ?? true;
                     const precargaBgType = settings.precarga_bg_type || 'color';
                     const useBgMedia = settings.precarga_screen_use_media ?? settings.precarga_bg_use_media ?? true;
@@ -1426,13 +1499,23 @@ export default function MobileSimulator({
 
                     return (
                         <div className="absolute inset-0 flex flex-col justify-between overflow-hidden bg-slate-950">
-                            {/* FONDO DE CÁMARA (IMAGEN DE PERSONAS EN FIESTA LEVEMENTE BORROSA) */}
+                            {/* FONDO DE CÁMARA (CÁMARA EN VIVO EN MÓVIL O IMAGEN REFERENCIAL EN PREVIEW) */}
                             <div className="absolute inset-0 z-0 overflow-hidden pointer-events-none">
-                                <img
-                                    src="/party_camera_blur.jpg"
-                                    alt="Vista previa de cámara en vivo"
-                                    className="w-full h-full object-cover blur-[1.5px] scale-105 opacity-90"
-                                />
+                                {onNavigate ? (
+                                    <video
+                                        ref={qrVideoRef}
+                                        autoPlay
+                                        playsInline
+                                        muted
+                                        className="w-full h-full object-cover"
+                                    />
+                                ) : (
+                                    <img
+                                        src="/party_camera_blur.jpg"
+                                        alt="Vista previa de cámara en vivo"
+                                        className="w-full h-full object-cover blur-[1.5px] scale-105 opacity-90"
+                                    />
+                                )}
                                 <div className="absolute inset-0 bg-gradient-to-b from-black/40 via-transparent to-black/60" />
                             </div>
 
@@ -1636,22 +1719,31 @@ export default function MobileSimulator({
                                                     type="text"
                                                     value={previewCodeInput}
                                                     onChange={(e: React.ChangeEvent<HTMLInputElement>) => {
-                                                        setPreviewCodeInput(e.target.value);
+                                                        setPreviewCodeInput(e.target.value.toUpperCase());
                                                     }}
                                                     onClick={(e: React.MouseEvent) => {
                                                         e.stopPropagation();
                                                         onSelectElement?.('fuentes', 'code');
                                                     }}
-                                                    onFocus={() => {
+                                                    onFocus={(e: React.FocusEvent<HTMLInputElement>) => {
                                                         onSelectElement?.('fuentes', 'code');
+                                                        if (onNavigate) {
+                                                            const el = e.currentTarget;
+                                                            setTimeout(() => {
+                                                                el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                                                            }, 300);
+                                                        }
                                                     }}
                                                     onKeyDown={(e: React.KeyboardEvent<HTMLInputElement>) => {
                                                         if (e.key === 'Enter') {
                                                             e.currentTarget.blur();
+                                                            if (onQrScanned && previewCodeInput.trim()) {
+                                                                onQrScanned(previewCodeInput.trim().toUpperCase());
+                                                            }
                                                         }
                                                     }}
                                                     placeholder={settings.welcome_qr_placeholder || "CÓDIGO"}
-                                                    className="w-full max-w-[210px] py-1.5 px-3 text-center tracking-wider outline-none shadow-inner transition-all cursor-text hover:ring-1 hover:ring-[var(--primary-accent)] focus:ring-1 focus:ring-[var(--primary-accent)]"
+                                                    className="w-full max-w-[210px] py-1.5 px-3 text-center uppercase tracking-wider outline-none shadow-inner transition-all cursor-text hover:ring-1 hover:ring-[var(--primary-accent)] focus:ring-1 focus:ring-[var(--primary-accent)]"
                                                     title="Escribe un código de prueba o haz clic para configurar el texto"
                                                     style={{
                                                         backgroundColor: (() => {
@@ -1721,6 +1813,10 @@ export default function MobileSimulator({
                                                             onClick={(e: React.MouseEvent) => {
                                                                 e.stopPropagation();
                                                                 onSelectElement?.('fuentes', 'button');
+                                                                const codeToUse = (previewCodeInput || event?.code || '').trim().toUpperCase();
+                                                                if (onQrScanned && codeToUse) {
+                                                                    onQrScanned(codeToUse);
+                                                                }
                                                             }}
                                                             className="w-full max-w-[210px] py-1.5 uppercase tracking-wider shadow-md cursor-pointer transition-all active:scale-95 flex items-center justify-center gap-1.5"
                                                             style={{
@@ -1972,6 +2068,15 @@ export default function MobileSimulator({
                         className="absolute inset-0 z-[2] bg-cover bg-center overflow-hidden flex flex-col"
                         style={{ backgroundColor: "#111", backgroundImage: "linear-gradient(180deg, #131038 0%, #1c1566 40%, #2b1bd7 100%)" }}
                     >
+                        {onNavigate && (
+                            <video
+                                ref={cameraVideoRef}
+                                autoPlay
+                                playsInline
+                                muted
+                                className="absolute inset-0 w-full h-full object-cover z-0"
+                            />
+                        )}
                         {/* Logos en Cámara */}
                         {eventCfg.show && (
                             <img

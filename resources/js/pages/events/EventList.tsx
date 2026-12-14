@@ -129,6 +129,41 @@ export default function EventList() {
   const [saving, setSaving] = useState(false);
   
   const [formName, setFormName] = useState('');
+  const [formCode, setFormCode] = useState('');
+  const [formCodeTouched, setFormCodeTouched] = useState(false);
+  const [formCodeStatus, setFormCodeStatus] = useState<'idle' | 'checking' | 'available' | 'taken'>('idle');
+  const [formCodeError, setFormCodeError] = useState<string | null>(null);
+
+  const generateCodeFromName = (rawName: string) =>
+    rawName
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .toUpperCase()
+      .replace(/[^A-Z0-9]+/g, '')
+      .slice(0, 20);
+
+  const checkFormCodeAvailability = async (rawCode: string, ignoreId?: number | string | null) => {
+    const clean = rawCode.trim().toUpperCase();
+    if (!clean) {
+      setFormCodeStatus('idle');
+      setFormCodeError(null);
+      return;
+    }
+    setFormCodeStatus('checking');
+    try {
+      const res = await fetch(`/api/events/check-code?code=${encodeURIComponent(clean)}&ignore_id=${ignoreId || ''}`);
+      const json = await res.json();
+      if (json.available) {
+        setFormCodeStatus('available');
+        setFormCodeError(null);
+      } else {
+        setFormCodeStatus('taken');
+        setFormCodeError('Este código ya está registrado en otro evento');
+      }
+    } catch {
+      setFormCodeStatus('idle');
+    }
+  };
   const [formType, setFormType] = useState('wedding');
   const [formPartner, setFormPartner] = useState<string | number>('');
   const [showFormPartnerDropdown, setShowFormPartnerDropdown] = useState(false);
@@ -411,6 +446,10 @@ export default function EventList() {
   const openCreateModal = () => {
     setEditId(null);
     setFormName('');
+    setFormCode('');
+    setFormCodeTouched(false);
+    setFormCodeStatus('idle');
+    setFormCodeError(null);
     setFormType('wedding');
     setFormPartner(activePartnerFilter || '');
     setFormDate('');
@@ -439,6 +478,10 @@ export default function EventList() {
   const openEditModal = async (ev: Event) => {
     setEditId(ev.id);
     setFormName(ev.name || '');
+    setFormCode(ev.code || '');
+    setFormCodeTouched(true);
+    setFormCodeStatus('idle');
+    setFormCodeError(null);
     setFormType(ev.event_type || 'wedding');
     setFormPartner(ev.partner_id || '');
     setFormDate(ev.event_date ? ev.event_date.slice(0, 10) : '');
@@ -509,6 +552,9 @@ export default function EventList() {
     try {
       const payload = new FormData();
       payload.append('name', formName.trim());
+      if (formCode.trim()) {
+        payload.append('code', formCode.trim().toUpperCase());
+      }
       payload.append('event_type', formType);
       const effectivePartner = activePartnerFilter || formPartner;
       if (effectivePartner && String(effectivePartner) !== 'all') {
@@ -986,18 +1032,56 @@ export default function EventList() {
                     INFORMACIÓN DEL EVENTO
                   </h4>
 
-                  <div className="flex items-center gap-2">
-                    <label className="shrink-0 text-xs font-semibold" style={{ color: 'var(--text-main)' }}>
-                      Nombre:
-                    </label>
-                    <input
-                      type="text"
-                      value={formName}
-                      onChange={(e) => setFormName(e.target.value)}
-                      placeholder="Ej: Boda de María y Juan"
-                      className="flex-1 rounded-lg px-2.5 py-1.5 text-xs outline-none"
-                      style={{ backgroundColor: 'var(--bg-app)', border: '1px solid var(--border-color)', color: 'var(--text-main)' }}
-                    />
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 items-start">
+                    <div className="sm:col-span-2 flex flex-col">
+                      <label className="text-xs font-semibold mb-1" style={{ color: 'var(--text-main)' }}>
+                        Nombre
+                      </label>
+                      <input
+                        type="text"
+                        value={formName}
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          setFormName(val);
+                          if (!editId && !formCodeTouched) {
+                            setFormCode(generateCodeFromName(val));
+                          }
+                        }}
+                        placeholder="Ej: Boda de María y Juan"
+                        className="w-full rounded-lg px-2.5 py-1.5 text-xs outline-none"
+                        style={{ backgroundColor: 'var(--bg-app)', border: '1px solid var(--border-color)', color: 'var(--text-main)' }}
+                      />
+                    </div>
+
+                    <div className="flex flex-col">
+                      <div className="flex items-center justify-between mb-1">
+                        <label className="text-xs font-semibold" style={{ color: 'var(--text-main)' }}>
+                          Código
+                        </label>
+                        {formCodeStatus === 'checking' && <span className="text-[10px] opacity-70" style={{ color: 'var(--text-muted)' }}>Verificando...</span>}
+                        {formCodeStatus === 'available' && <span className="text-[10px] font-semibold text-emerald-500">✓ Disponible</span>}
+                      </div>
+                      <input
+                        type="text"
+                        value={formCode}
+                        onChange={(e) => {
+                          setFormCodeTouched(true);
+                          setFormCodeStatus('idle');
+                          setFormCodeError(null);
+                          setFormCode(e.target.value.toUpperCase().replace(/[^A-Z0-9_-]/g, '').slice(0, 20));
+                        }}
+                        onBlur={() => checkFormCodeAvailability(formCode, editId)}
+                        placeholder="Ej: CAMILA15"
+                        maxLength={20}
+                        className="w-full rounded-lg px-2.5 py-1.5 text-xs uppercase tracking-wider outline-none"
+                        style={{
+                          backgroundColor: 'var(--bg-app)',
+                          border: `1px solid ${formCodeError ? '#ef4444' : 'var(--border-color)'}`,
+                          color: 'var(--text-main)',
+                        }}
+                      />
+                      {formCodeError && <span className="text-[10px] font-semibold text-red-500 mt-0.5">{formCodeError}</span>}
+                    </div>
                   </div>
 
                   <div className="flex items-center gap-2">

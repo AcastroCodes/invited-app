@@ -68,6 +68,7 @@ function App() {
                             <Route path="/" element={<Index />} />
                             <Route path="/login" element={<Login />} />
                             <Route path="/v/:id" element={<InvitationViewer />} />
+                            <Route path="/photos" element={<PublicEventPhotos />} />
                             <Route path="/photos/:id" element={<PublicEventPhotos />} />
                             
                             <Route element={<AppLayout />}>
