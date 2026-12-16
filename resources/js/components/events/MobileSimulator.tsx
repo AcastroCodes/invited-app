@@ -71,6 +71,62 @@ export default function MobileSimulator({
     }, [event?.code]);
     const [galleryLogoRatio, setGalleryLogoRatio] = React.useState<number>(1);
     const [galleryViewMode, setGalleryViewMode] = React.useState<'grid' | 'slider'>('grid');
+    const [qrIntroExpanded, setQrIntroExpanded] = React.useState(false);
+    const [qrCurveFlat, setQrCurveFlat] = React.useState(false);
+    const [qrMoveToCenter, setQrMoveToCenter] = React.useState(false);
+    const [qrResizeCard, setQrResizeCard] = React.useState(false);
+    const [qrCameraHidden, setQrCameraHidden] = React.useState(false);
+    const [qrCameraDenied, setQrCameraDenied] = React.useState(false);
+    const [qrScannerBoxVisible, setQrScannerBoxVisible] = React.useState(true);
+    const [qrContentMode, setQrContentMode] = React.useState<'qr' | 'verify' | 'none'>('qr');
+    const prevPreviewViewRef = React.useRef(previewView);
+    React.useEffect(() => {
+        const prev = prevPreviewViewRef.current;
+        prevPreviewViewRef.current = previewView;
+
+        if (previewView === 'qr') {
+            if (prev === 'verificar') {
+                setQrContentMode('none');
+                setQrScannerBoxVisible(false);
+                const t0 = setTimeout(() => setQrMoveToCenter(false), 50);
+                const t1 = setTimeout(() => setQrResizeCard(false), 300);
+                const t2 = setTimeout(() => setQrCurveFlat(false), 450);
+                const t3 = setTimeout(() => setQrCameraHidden(false), 600);
+                const t4 = setTimeout(() => {
+                    setQrScannerBoxVisible(true);
+                    setQrContentMode('qr');
+                }, 950);
+                return () => { clearTimeout(t0); clearTimeout(t1); clearTimeout(t2); clearTimeout(t3); clearTimeout(t4); };
+            }
+            setQrCameraHidden(false);
+            setQrScannerBoxVisible(true);
+            setQrContentMode('qr');
+            setQrCurveFlat(false);
+            setQrMoveToCenter(false);
+            setQrResizeCard(false);
+            setQrIntroExpanded(true);
+            const t = setTimeout(() => setQrIntroExpanded(false), 60);
+            return () => clearTimeout(t);
+        }
+        if (previewView === 'verificar') {
+            setQrIntroExpanded(false);
+            setQrContentMode('none');
+            setQrScannerBoxVisible(false);
+            setQrCameraHidden(true);
+            setQrCurveFlat(true);
+            setQrMoveToCenter(true);
+            const t1 = setTimeout(() => setQrResizeCard(true), 100);
+            const t2 = setTimeout(() => setQrContentMode('verify'), 850);
+            return () => { clearTimeout(t1); clearTimeout(t2); };
+        }
+        setQrIntroExpanded(false);
+        setQrCurveFlat(false);
+        setQrMoveToCenter(false);
+        setQrResizeCard(false);
+        setQrCameraHidden(false);
+        setQrScannerBoxVisible(true);
+        setQrContentMode('qr');
+    }, [previewView]);
     const qrVideoRef = React.useRef<HTMLVideoElement | null>(null);
     const cameraVideoRef = React.useRef<HTMLVideoElement | null>(null);
     const onQrScannedRef = React.useRef(onQrScanned);
@@ -92,6 +148,7 @@ export default function MobileSimulator({
                     return;
                 }
                 stream = s;
+                setQrCameraDenied(false);
                 if (previewView === 'qr' && qrVideoRef.current) {
                     qrVideoRef.current.srcObject = s;
                     qrVideoRef.current.play().catch(() => {});
@@ -121,7 +178,9 @@ export default function MobileSimulator({
                     cameraVideoRef.current.play().catch(() => {});
                 }
             })
-            .catch(() => {});
+            .catch(() => {
+                if (!cancelled) setQrCameraDenied(true);
+            });
         return () => {
             cancelled = true;
             if (scanTimer) clearInterval(scanTimer);
@@ -702,7 +761,7 @@ export default function MobileSimulator({
         <div className={`w-full h-full relative flex flex-col overflow-hidden bg-black ${onNavigate ? '' : 'rounded-[10px]'}`}>
             {/* cFondo_App — static background */}
             <div
-                className={`absolute inset-0 z-0 bg-cover bg-center transition-opacity duration-[800ms] ease-in-out ${previewView === "camera" ? "opacity-0" : "opacity-100"}`}
+                className={`absolute inset-0 z-0 bg-cover bg-center ${previewView === "camera" ? "opacity-0" : "opacity-100"}`}
                 style={{ backgroundImage: "url('/images/global-bg-vertical.jpg')" }}
             />
 
@@ -752,15 +811,11 @@ export default function MobileSimulator({
                 className={`relative z-20 flex flex-col items-center justify-between w-full h-full transition-all duration-300 ${isLandscape ? "rotate-90" : ""}`}
             >
                 {/* ===== VISTA PRECARGA / SPLASH ===== */}
-                {(previewView === "precarga" || previewView === "verificar") && (() => {
+                {previewView === "precarga" && (() => {
                     const eventCfg = getLogoConfig('event', 'precarga');
                     const partnerCfg = getLogoConfig('partner', 'precarga');
-                    const precargaTitle = previewView === "verificar"
-                        ? (verifyTitle || "Verificando evento")
-                        : (settings.welcome_precarga_text || settings.precarga_title || "Cargando");
-                    const precargaSubtitle = previewView === "verificar"
-                        ? (verifySubtitle || "Comprobando código y disponibilidad...")
-                        : (settings.precarga_subtitle || "Espere por favor");
+                    const precargaTitle = settings.welcome_precarga_text || settings.precarga_title || "Cargando";
+                    const precargaSubtitle = settings.precarga_subtitle || "Espere por favor";
                     const showLogo = settings.precarga_show_logo ?? settings.partner_logo_show_precarga ?? true;
                     const precargaBgType = settings.precarga_bg_type || 'color';
                     const useBgMedia = settings.precarga_screen_use_media ?? settings.precarga_bg_use_media ?? true;
@@ -969,7 +1024,8 @@ export default function MobileSimulator({
 
                                 const projectLogoStyle: React.CSSProperties = {
                                     width: unit === '%' ? `${size}%` : `${size}px`,
-                                    maxHeight: '44px',
+                                    height: 'auto',
+                                    maxHeight: unit === '%' ? '140px' : undefined,
                                     marginTop: `${mTop}${mTopUnit}`,
                                     marginBottom: `${mBottom}${mBottomUnit}`,
                                     marginLeft: `${mLeft}${mLeftUnit}`,
@@ -1461,7 +1517,9 @@ export default function MobileSimulator({
                 })()}
 
                 {/* ===== VISTA ESCÁNER QR ===== */}
-                {previewView === "qr" && (() => {
+                {/* ===== VISTA QR / MENSAJE (TRANSICIÓN UNIFICADA) ===== */}
+                {(previewView === "qr" || previewView === "verificar") && (() => {
+                    const isVerify = previewView === "verificar";
                     const showLogo = settings.precarga_show_logo ?? settings.partner_logo_show_precarga ?? true;
                     const poweredPos = settings.precarga_powered_by_position || settings.partner_logo_precarga_powered_by_position || 'top';
                     let flexDirClass = 'flex-col';
@@ -1470,6 +1528,8 @@ export default function MobileSimulator({
                     else if (poweredPos === 'right') flexDirClass = 'flex-row-reverse items-center';
 
                     const getVal = (field: string, defaultVal: any) => {
+                        const qrKey = `partner_logo_qr_precarga_${field}`;
+                        if (settings[qrKey] !== undefined) return settings[qrKey];
                         const key = `partner_logo_precarga_${field}`;
                         if (settings[key] !== undefined) return settings[key];
                         return defaultVal;
@@ -1488,7 +1548,8 @@ export default function MobileSimulator({
 
                     const projectLogoStyle: React.CSSProperties = {
                         width: unit === '%' ? `${size}%` : `${size}px`,
-                        maxHeight: '44px',
+                        height: 'auto',
+                        maxHeight: unit === '%' ? '140px' : undefined,
                         marginTop: `${mTop}${mTopUnit}`,
                         marginBottom: `${mBottom}${mBottomUnit}`,
                         marginLeft: `${mLeft}${mLeftUnit}`,
@@ -1498,29 +1559,35 @@ export default function MobileSimulator({
                     const displayLogo = settings.project_logo_precarga_url || "/dinvited.png";
 
                     return (
-                        <div className="absolute inset-0 flex flex-col justify-between overflow-hidden bg-slate-950">
+                        <div className="absolute inset-0 z-[2] flex flex-col justify-between overflow-hidden bg-transparent">
                             {/* FONDO DE CÁMARA (CÁMARA EN VIVO EN MÓVIL O IMAGEN REFERENCIAL EN PREVIEW) */}
-                            <div className="absolute inset-0 z-0 overflow-hidden pointer-events-none">
+                            <div className="absolute inset-0 z-[1] overflow-hidden pointer-events-none bg-transparent">
                                 {onNavigate ? (
                                     <video
                                         ref={qrVideoRef}
                                         autoPlay
                                         playsInline
                                         muted
-                                        className="w-full h-full object-cover"
+                                        className={`w-full h-full object-cover bg-transparent transition-opacity duration-500 ease-in-out ${qrCameraHidden ? 'opacity-0' : 'opacity-100'}`}
                                     />
                                 ) : (
                                     <img
                                         src="/party_camera_blur.jpg"
                                         alt="Vista previa de cámara en vivo"
-                                        className="w-full h-full object-cover blur-[1.5px] scale-105 opacity-90"
+                                        className={`w-full h-full object-cover blur-[1.5px] scale-105 transition-opacity duration-500 ease-in-out ${qrCameraHidden ? 'opacity-0' : 'opacity-90'}`}
                                     />
                                 )}
-                                <div className="absolute inset-0 bg-gradient-to-b from-black/40 via-transparent to-black/60" />
+                                <div className={`absolute inset-0 bg-gradient-to-b from-black/40 via-transparent to-black/60 transition-opacity duration-500 ease-in-out ${qrCameraHidden ? 'opacity-0' : 'opacity-100'}`} />
                             </div>
 
+                            {(settings.precarga_bg_image_url || settings.screen_image_url) && (
+                                <div
+                                    className="absolute inset-0 z-0 bg-cover bg-center pointer-events-none"
+                                    style={{ backgroundImage: `url("${settings.precarga_bg_image_url || settings.screen_image_url}")` }}
+                                />
+                            )}
                             {/* ZONA SUPERIOR: ESCÁNER CÁMARA (3/5 del alto) */}
-                            {(() => {
+                            {qrScannerBoxVisible && !isVerify && (() => {
                                 const qrCornersColor = settings.qr_frame_border_color
                                     || settings.precarga_card_border_color
                                     || settings.welcome_card_border_color
@@ -1546,7 +1613,7 @@ export default function MobileSimulator({
                                 };
 
                                 return (
-                                    <div className="relative z-10 flex-1 flex flex-col items-center justify-center p-4">
+                                    <div className="relative z-10 h-[55%] shrink-0 flex flex-col items-center justify-center p-4">
                                         {/* Marco / Visor de la Cámara con esquinas animadas vinculadas a Contenedores */}
                                         <div
                                             onClick={() => onSelectElement?.('fondos', 'visor')}
@@ -1610,7 +1677,11 @@ export default function MobileSimulator({
 
                                             <div className="flex flex-col items-center gap-1.5 opacity-90 mt-2">
                                                 <Camera className="w-8 h-8 text-white drop-shadow-md" />
-                                                <span className="text-[10px] text-white font-medium tracking-wide drop-shadow-md">Apunta al código QR</span>
+                                                <span className="text-[10px] text-white font-medium tracking-wide drop-shadow-md text-center px-3">
+                                                    {onNavigate && qrCameraDenied
+                                                        ? 'Para poder usar la app debes darle permiso a la cámara'
+                                                        : 'Apunta al código QR'}
+                                                </span>
                                             </div>
                                         </div>
                                     </div>
@@ -1645,17 +1716,34 @@ export default function MobileSimulator({
                                 const qrEncodedMask = `url("data:image/svg+xml;charset=utf-8,${encodeURIComponent(qrMaskSvg)}")`;
 
                                 return (
+                                    <>
                                     <div
-                                        onClick={() => onSelectElement?.('fondos', 'mensaje')}
-                                        className="relative w-full h-[45%] flex flex-col justify-between shrink-0 select-none z-10 drop-shadow-[0_-8px_20px_rgba(0,0,0,0.5)] cursor-pointer"
+                                        onClick={() => {
+                                            if (!onNavigate) onSelectElement?.('fondos', 'mensaje');
+                                        }}
+                                        className={`absolute left-1/2 -translate-x-1/2 flex flex-col justify-center shrink-0 select-none z-10 drop-shadow-[0_-8px_20px_rgba(0,0,0,0.5)] cursor-pointer ${
+                                            qrMoveToCenter ? 'bottom-[calc(50%-100px)]' : 'bottom-0'
+                                        } ${
+                                            qrResizeCard
+                                                ? 'w-[88%] h-[200px] rounded-2xl'
+                                                : `w-full ${qrIntroExpanded ? 'h-full' : 'h-[45%]'}`
+                                        }`}
+                                        style={{
+                                            transition: 'bottom 700ms ease-in-out, transform 700ms ease-in-out, width 1000ms ease-in-out, height 1000ms ease-in-out, border-radius 700ms ease-in-out',
+                                            ...(isVerify ? {
+                                                borderWidth: `${settings.precarga_card_border_width ?? 1}px`,
+                                                borderStyle: 'solid',
+                                                borderColor: settings.precarga_card_border_color || 'rgba(255, 255, 255, 0.2)',
+                                            } : {}),
+                                        }}
                                         title="Clic para editar contenedor de contenido en panel derecho"
                                     >
                                         {/* CAPA DE FONDO UNIFICADA: CUBRE TANTO LA MEDIALUNA COMO EL RECUADRO INFERIOR COMO UN SOLO OBJETO */}
                                         <div
-                                            className="absolute inset-0 w-full h-full pointer-events-none z-0 overflow-hidden"
+                                            className={`absolute inset-0 w-full h-full pointer-events-none z-0 overflow-hidden transition-all duration-700 ease-in-out ${qrResizeCard ? 'rounded-2xl' : ''}`}
                                             style={{
-                                                WebkitMaskImage: qrEncodedMask,
-                                                maskImage: qrEncodedMask,
+                                                WebkitMaskImage: (qrIntroExpanded || qrCurveFlat || isVerify) ? undefined : qrEncodedMask,
+                                                maskImage: (qrIntroExpanded || qrCurveFlat || isVerify) ? undefined : qrEncodedMask,
                                                 WebkitMaskSize: "100% 100%",
                                                 maskSize: "100% 100%",
                                                 WebkitMaskRepeat: "no-repeat",
@@ -1694,26 +1782,38 @@ export default function MobileSimulator({
                                                 }}
                                             />
 
-                                            {/* Borde superior trazado exactamente sobre la curvatura cóncava de la medialuna */}
+                                            {/* Borde superior trazado exactamente sobre la curvatura cóncava de la medialuna (anima de curva a línea recta) */}
                                             <svg
-                                                className="absolute top-0 left-0 w-full pointer-events-none z-10"
+                                                className={`absolute top-0 left-0 w-full pointer-events-none z-10 transition-opacity duration-500 ${qrMoveToCenter ? 'opacity-0' : 'opacity-100'}`}
                                                 style={{ height: '12%' }}
                                                 viewBox="0 0 100 12"
                                                 preserveAspectRatio="none"
                                             >
                                                 <path
-                                                    d="M 0 0 Q 50 12 100 0"
+                                                    d={qrIntroExpanded || qrCurveFlat || isVerify ? "M 0 0 Q 50 0 100 0" : "M 0 0 Q 50 12 100 0"}
                                                     fill="none"
                                                     stroke={qrCardBorderColor}
                                                     strokeWidth="1.2"
+                                                    style={{ transition: 'd 350ms ease-in-out' }}
                                                 />
                                             </svg>
                                         </div>
 
                                         {/* CONTENIDO INTERNO: CENTRADO VERTICALMENTE ENTRE LA MEDIA LUNA Y EL LOGO */}
-                                        <div className="relative z-10 w-full h-full px-4 pb-2.5 flex flex-col items-center">
+                                        <div className={`relative z-10 w-full h-full px-4 ${isVerify ? 'pb-2.5' : 'pb-12'} flex flex-col items-center`}>
                                             {/* ZONA CENTRAL DEL CONTENEDOR: CENTRADO ENTRE LA PARTE DE ARRIBA DE LA MEDIA LUNA Y EL LOGO */}
                                             <div className="w-full flex-1 flex flex-col items-center justify-center gap-2.5 my-auto">
+                                                {qrContentMode === 'verify' ? (
+                                                    <div className="flex flex-col items-center text-center gap-1.5 px-2 animate-[fadeIn_350ms_ease-out]">
+                                                        <p className="text-base font-extrabold tracking-wide text-white">
+                                                            {verifyTitle || 'Verificando evento'}
+                                                        </p>
+                                                        <p className="text-xs font-medium text-white/80">
+                                                            {verifySubtitle || 'Comprobando código y disponibilidad...'}
+                                                        </p>
+                                                    </div>
+                                                ) : qrContentMode === 'qr' ? (
+                                                <>
                                                 {/* Cuadro de Texto de Entrada */}
                                                 <input
                                                     type="text"
@@ -1837,52 +1937,49 @@ export default function MobileSimulator({
                                                         </button>
                                                     );
                                                 })()}
+                                                </>
+                                                ) : null}
                                             </div>
-
-                                            {/* PIE DE PÁGINA: LOGO DEL PROYECTO + POWERED BY */}
-                                            {showLogo ? (() => {
-                                                return (
-                                                    <div className={`flex ${flexDirClass} items-center justify-center gap-1.5 shrink-0 z-20 pb-0.5`}>
-                                                        <span
-                                                            onClick={(e: React.MouseEvent) => {
-                                                                e.stopPropagation();
-                                                                onSelectElement?.('fuentes', 'powered_by');
-                                                            }}
-                                                            className="tracking-widest uppercase select-none drop-shadow-xs shrink-0 cursor-pointer hover:opacity-80 transition-opacity"
-                                                            style={{
-                                                                fontFamily: settings.precarga_powered_by_font_family || 'Inter',
-                                                                fontSize: settings.precarga_powered_by_font_size ? `${settings.precarga_powered_by_font_size}px` : '8.5px',
-                                                                color: settings.precarga_powered_by_font_color || 'rgba(255, 255, 255, 0.75)',
-                                                                fontWeight: settings.precarga_powered_by_font_weight === 'normal' ? 'normal' : 'extrabold',
-                                                                fontStyle: settings.precarga_powered_by_font_style === 'italic' ? 'italic' : 'normal',
-                                                                textDecoration: settings.precarga_powered_by_text_decoration === 'underline' ? 'underline' : 'none',
-                                                                WebkitTextStroke: settings.precarga_powered_by_stroke_active && settings.precarga_powered_by_stroke_color ? `${settings.precarga_powered_by_stroke_width || 1}px ${settings.precarga_powered_by_stroke_color}` : undefined,
-                                                                textShadow: settings.precarga_powered_by_shadow_active && settings.precarga_powered_by_shadow_color ? `0 0 ${settings.precarga_powered_by_shadow_blur || 4}px ${settings.precarga_powered_by_shadow_color}` : undefined,
-                                                            }}
-                                                            title="Clic para editar Powered by en panel derecho"
-                                                        >
-                                                            {settings.precarga_powered_by_text || 'Powered by'}
-                                                        </span>
-                                                        {showLogo && (
-                                                            <img
-                                                                src={displayLogo}
-                                                                alt="Logo del Proyecto dInvited"
-                                                                onClick={(e: React.MouseEvent) => {
-                                                                    e.stopPropagation();
-                                                                    onSelectElement?.('logos', 'qr');
-                                                                }}
-                                                                style={projectLogoStyle}
-                                                                className="object-contain drop-shadow-[0_0_10px_rgba(255,255,255,0.4)] opacity-95 shrink-0 cursor-pointer hover:opacity-100 transition-opacity"
-                                                                title="Clic para editar logo en panel derecho"
-                                                            />
-                                                        )}
-                                                    </div>
-                                                );
-                                            })() : (
-                                                <div className="w-full h-4 shrink-0" />
-                                            )}
                                         </div>
                                     </div>
+
+                                    {/* PIE DE PÁGINA: LOGO DEL PROYECTO + POWERED BY (POR ENCIMA DE LA SECCIÓN CONTENIDO) */}
+                                    {showLogo && (
+                                        <div className={`absolute inset-x-0 bottom-2.5 z-30 pointer-events-none w-full flex ${flexDirClass} items-center justify-center gap-1.5`}>
+                                            <span
+                                                onClick={(e: React.MouseEvent) => {
+                                                    e.stopPropagation();
+                                                    onSelectElement?.('fuentes', 'powered_by');
+                                                }}
+                                                className="pointer-events-auto tracking-widest uppercase select-none drop-shadow-xs shrink-0 cursor-pointer hover:opacity-80 transition-opacity"
+                                                style={{
+                                                    fontFamily: settings.precarga_powered_by_font_family || 'Inter',
+                                                    fontSize: settings.precarga_powered_by_font_size ? `${settings.precarga_powered_by_font_size}px` : '8.5px',
+                                                    color: settings.precarga_powered_by_font_color || 'rgba(255, 255, 255, 0.75)',
+                                                    fontWeight: settings.precarga_powered_by_font_weight === 'normal' ? 'normal' : 'extrabold',
+                                                    fontStyle: settings.precarga_powered_by_font_style === 'italic' ? 'italic' : 'normal',
+                                                    textDecoration: settings.precarga_powered_by_text_decoration === 'underline' ? 'underline' : 'none',
+                                                    WebkitTextStroke: settings.precarga_powered_by_stroke_active && settings.precarga_powered_by_stroke_color ? `${settings.precarga_powered_by_stroke_width || 1}px ${settings.precarga_powered_by_stroke_color}` : undefined,
+                                                    textShadow: settings.precarga_powered_by_shadow_active && settings.precarga_powered_by_shadow_color ? `0 0 ${settings.precarga_powered_by_shadow_blur || 4}px ${settings.precarga_powered_by_shadow_color}` : undefined,
+                                                }}
+                                                title="Clic para editar Powered by en panel derecho"
+                                            >
+                                                {settings.precarga_powered_by_text || 'Powered by'}
+                                            </span>
+                                            <img
+                                                src={displayLogo}
+                                                alt="Logo del Proyecto dInvited"
+                                                onClick={(e: React.MouseEvent) => {
+                                                    e.stopPropagation();
+                                                    onSelectElement?.('logos', 'qr');
+                                                }}
+                                                style={projectLogoStyle}
+                                                className="pointer-events-auto object-contain drop-shadow-[0_0_10px_rgba(255,255,255,0.4)] opacity-95 shrink-0 cursor-pointer hover:opacity-100 transition-opacity"
+                                                title="Clic para editar logo en panel derecho"
+                                            />
+                                        </div>
+                                    )}
+                                </>
                                 );
                             })()}
                         </div>

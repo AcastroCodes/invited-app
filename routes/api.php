@@ -31,7 +31,7 @@ Route::get('/events/check-code', function (\Illuminate\Http\Request $request) {
 
 Route::get('/public/app-movil-config', function () {
     try {
-        $row = \Illuminate\Support\Facades\DB::table('mobile_templates')->orderByDesc('id')->first();
+        $row = \Illuminate\Support\Facades\DB::table('mobile_templates')->orderByDesc('updated_at')->first();
         $raw = $row?->settings ?? $row?->data ?? $row?->config ?? '[]';
         $settings = is_string($raw) ? (json_decode($raw, true) ?: []) : (is_array($raw) ? $raw : []);
         return response()->json(['settings' => $settings]);
@@ -49,7 +49,7 @@ Route::get('/public/events/{id}/photos-config', function ($id) {
     try {
         $row = $event->mobile_template_id
             ? \Illuminate\Support\Facades\DB::table('mobile_templates')->where('id', $event->mobile_template_id)->first()
-            : \Illuminate\Support\Facades\DB::table('mobile_templates')->orderByDesc('id')->first();
+            : \Illuminate\Support\Facades\DB::table('mobile_templates')->orderByDesc('updated_at')->first();
         $raw = $row?->settings ?? $row?->data ?? $row?->config ?? '[]';
         $appSettings = is_string($raw) ? (json_decode($raw, true) ?: []) : (is_array($raw) ? $raw : []);
     } catch (\Throwable $e) {
@@ -105,7 +105,7 @@ Route::get('/events/check-code', function (\Illuminate\Http\Request $request) {
 
 Route::get('/public/app-movil-config', function () {
     try {
-        $row = \Illuminate\Support\Facades\DB::table('mobile_templates')->orderByDesc('id')->first();
+        $row = \Illuminate\Support\Facades\DB::table('mobile_templates')->orderByDesc('updated_at')->first();
         $raw = $row?->settings ?? $row?->data ?? $row?->config ?? '[]';
         $settings = is_string($raw) ? (json_decode($raw, true) ?: []) : (is_array($raw) ? $raw : []);
         return response()->json(['settings' => $settings]);
@@ -123,7 +123,7 @@ Route::get('/public/events/{id}/photos-config', function ($id) {
     try {
         $row = $event->mobile_template_id
             ? \Illuminate\Support\Facades\DB::table('mobile_templates')->where('id', $event->mobile_template_id)->first()
-            : \Illuminate\Support\Facades\DB::table('mobile_templates')->orderByDesc('id')->first();
+            : \Illuminate\Support\Facades\DB::table('mobile_templates')->orderByDesc('updated_at')->first();
         $raw = $row?->settings ?? $row?->data ?? $row?->config ?? '[]';
         $appSettings = is_string($raw) ? (json_decode($raw, true) ?: []) : (is_array($raw) ? $raw : []);
     } catch (\Throwable $e) {

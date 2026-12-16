@@ -146,7 +146,8 @@ class MobileTemplateController extends Controller
         }
         if (isset($validated['settings'])) {
             $currentSettings = $mobile_template->settings ?? [];
-            $mobile_template->settings = array_merge($currentSettings, $validated['settings']);
+            $merged = array_merge($currentSettings, $validated['settings']);
+            $mobile_template->settings = $this->extractBase64Assets($merged, $mobile_template->id);
         }
 
         $mobile_template->save();
@@ -176,5 +177,30 @@ class MobileTemplateController extends Controller
         $mobile_template->delete();
 
         return response()->json(['message' => 'Template eliminado correctamente']);
+    }
+
+    private function extractBase64Assets(array $settings, $templateId): array
+    {
+        $dir = public_path('AssetsAppC');
+        if (!is_dir($dir)) {
+            mkdir($dir, 0755, true);
+        }
+
+        foreach ($settings as $key => $value) {
+            if (is_string($value) && preg_match('/^data:(image|video)\/([a-zA-Z0-9+.-]+);base64,(.+)$/s', $value, $matches)) {
+                $ext = strtolower($matches[2]);
+                if ($ext === 'jpeg') $ext = 'jpg';
+                if ($ext === 'svg+xml') $ext = 'svg';
+                $binary = base64_decode($matches[3], true);
+                if ($binary !== false) {
+                    $safeKey = preg_replace('/[^a-zA-Z0-9_-]/', '_', (string) $key);
+                    $filename = "tpl_{$templateId}_{$safeKey}_" . time() . ".{$ext}";
+                    file_put_contents($dir . DIRECTORY_SEPARATOR . $filename, $binary);
+                    $settings[$key] = "/AssetsAppC/{$filename}";
+                }
+            }
+        }
+
+        return $settings;
     }
 }
