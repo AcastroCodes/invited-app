@@ -6,6 +6,7 @@ import {
   Hourglass,
   MessageCircle,
   QrCode,
+  Aperture,
   Minus,
   Plus,
   Bold,
@@ -211,7 +212,7 @@ export default function AppMovilConfig() {
   });
 
   const [precargaSubTab, setPrecargaSubTab] = useState<'fuentes' | 'fondos' | 'logos'>('fuentes');
-  const [previewView, setPreviewView] = useState<string>('precarga');
+  const [previewView, setPreviewView] = useState<string>('qr');
   const [precargaTextTarget, setPrecargaTextTarget] = useState<'title' | 'subtitle' | 'button' | 'code' | 'powered_by'>('title');
   const [precargaContainerTarget, setPrecargaContainerTarget] = useState<'fondo' | 'mensaje' | 'visor' | 'input'>('fondo');
   const [buttonState, setButtonState] = useState<'normal' | 'hover'>('normal');
@@ -883,6 +884,8 @@ export default function AppMovilConfig() {
                             strokeActive: settings[strokeActiveKey] || false,
                             strokeColor: settings[strokeColorKey] || '#000000',
                             strokeWidth: parseInt(settings[strokeWidthKey] || '2'),
+                            borderColor: settings[strokeColorKey] || '#000000',
+                            borderWidth: settings[strokeActiveKey] ? parseInt(settings[strokeWidthKey] || '2') : 0,
                             strokeType: settings[strokeTypeKey] || 'OUT',
                             shadowActive: settings[shadowActiveKey] || false,
                             shadowColor: settings[shadowColorKey] || '#000000',
@@ -892,6 +895,14 @@ export default function AppMovilConfig() {
                             if (updated.fillColor) {
                               updateSetting(colorKey, updated.fillColor);
                               if (isBtn) updateSetting(isH ? 'global_button_hover_text' : 'global_button_text', updated.fillColor);
+                            }
+                            if (updated.borderColor) {
+                              updateSetting(strokeColorKey, updated.borderColor);
+                              updateSetting(strokeActiveKey, true);
+                            }
+                            if (updated.borderWidth !== undefined) {
+                              updateSetting(strokeWidthKey, updated.borderWidth.toString());
+                              updateSetting(strokeActiveKey, updated.borderWidth > 0);
                             }
                             if (updated.strokeActive !== undefined) updateSetting(strokeActiveKey, updated.strokeActive);
                             if (updated.strokeColor) updateSetting(strokeColorKey, updated.strokeColor);
@@ -953,6 +964,7 @@ export default function AppMovilConfig() {
               const buttonVideoRotate = !!settings[buttonVideoRotateKey];
 
               return (
+                <>
                 <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
                   {/* COLUMNA IZQUIERDA: CONTENEDORES */}
                   <div className="rounded-lg p-3 border space-y-3 shadow-sm flex flex-col justify-between" style={{ backgroundColor: 'var(--bg-card)', borderColor: 'var(--border-color)' }}>
@@ -978,18 +990,11 @@ export default function AppMovilConfig() {
                         {/* SELECTOR DE CONTENEDOR */}
                         <div className="flex items-center gap-1.5 flex-wrap">
                           <div className="botab-container" style={{ backgroundColor: 'var(--bg-app)', borderColor: 'var(--border-color)' }}>
-                            {(isQrView
-                              ? [
-                                  { id: 'mensaje', label: 'Contenido' },
-                                  { id: 'visor', label: 'Visor QR' },
-                                  { id: 'input', label: 'Texto' },
-                                ]
-                              : [
-                                  { id: 'fondo', label: 'Fondo' },
-                                  { id: 'mensaje', label: 'Recuadro' },
-                                ]
-                            ).map((cTarget) => {
-                              const isCTargetActive = effectiveLeftTarget === cTarget.id;
+                            {[
+                              { id: 'fondo', label: 'Fondo' },
+                              { id: 'mensaje', label: 'Contenido' },
+                            ].map((cTarget) => {
+                              const isCTargetActive = precargaContainerTarget === cTarget.id;
                               return (
                                 <button
                                   key={cTarget.id}
@@ -2122,6 +2127,166 @@ export default function AppMovilConfig() {
                     </div>
                   </div>
                 </div>
+
+                {/* SECCIONES INDEPENDIENTES DEBAJO: VISOR QR (1/4), CUADRO DE TEXTO (1/4) E ICONOS (2/4) */}
+                <div className="grid grid-cols-1 lg:grid-cols-4 gap-4 mt-4">
+                  {/* VISOR QR */}
+                  <div className="lg:col-span-1 rounded-lg p-3 border space-y-3 shadow-sm" style={{ backgroundColor: 'var(--bg-card)', borderColor: 'var(--border-color)' }}>
+                    <div className="pb-2 border-b flex items-center gap-2" style={{ borderColor: 'var(--border-color)' }}>
+                      <QrCode size={18} style={{ color: 'var(--primary-accent)' }} className="shrink-0" />
+                      <div className="flex flex-col leading-tight">
+                        <h3 className="text-xs font-extrabold uppercase tracking-wider" style={{ color: 'var(--text-main)' }}>Visor QR</h3>
+                        <span className="text-[10px] font-semibold opacity-75" style={{ color: 'var(--text-muted)' }}>Marco y esquinas del visor QR</span>
+                      </div>
+                    </div>
+                    <StylePickerPopover
+                      label="Color y Estilo de Esquinas"
+                      elementType="box"
+                      eventColors={eventColors}
+                      eventColorImage={eventColorImage}
+                      styleConfig={{
+                        borderColor: settings.qr_frame_border_color || settings.precarga_card_border_color || '#E07A5F',
+                        borderWidth: settings.qr_frame_border_width ?? 2,
+                        borderStyle: settings.qr_frame_border_style || settings.precarga_card_border_style || 'solid',
+                        borderRadius: settings.qr_frame_corner_radius ?? 6,
+                      }}
+                      onChange={(updated: any) => {
+                        const selectedColor = updated.borderColor || updated.backgroundColor || updated.fillColor;
+                        if (selectedColor) updateSetting('qr_frame_border_color', selectedColor);
+                        if (updated.borderWidth !== undefined) updateSetting('qr_frame_border_width', updated.borderWidth);
+                        if (updated.borderStyle !== undefined) updateSetting('qr_frame_border_style', updated.borderStyle);
+                        if (updated.borderRadius !== undefined) updateSetting('qr_frame_corner_radius', updated.borderRadius);
+                      }}
+                    />
+                  </div>
+
+                  {/* CUADRO DE TEXTO (INPUT CÓDIGO) */}
+                  <div className="lg:col-span-1 rounded-lg p-3 border space-y-3 shadow-sm" style={{ backgroundColor: 'var(--bg-card)', borderColor: 'var(--border-color)' }}>
+                    <div className="pb-2 border-b flex items-center gap-2" style={{ borderColor: 'var(--border-color)' }}>
+                      <Type size={18} style={{ color: 'var(--primary-accent)' }} className="shrink-0" />
+                      <div className="flex flex-col leading-tight">
+                        <h3 className="text-xs font-extrabold uppercase tracking-wider" style={{ color: 'var(--text-main)' }}>Cuadro de Texto</h3>
+                        <span className="text-[10px] font-semibold opacity-75" style={{ color: 'var(--text-muted)' }}>Estilo del campo de código manual</span>
+                      </div>
+                    </div>
+                    <StylePickerPopover
+                      label="Estilo del Cuadro de Texto"
+                      elementType="box"
+                      eventColors={eventColors}
+                      eventColorImage={eventColorImage}
+                      styleConfig={{
+                        backgroundColor: settings.qr_input_bg_color || 'rgba(0, 0, 0, 0.35)',
+                        borderColor: settings.qr_input_border_color || 'rgba(255, 255, 255, 0.25)',
+                        borderWidth: settings.qr_input_border_width ?? 1,
+                        borderStyle: settings.qr_input_border_style || 'solid',
+                        borderRadius: settings.qr_input_border_radius ?? 12,
+                      }}
+                      onChange={(updated: any) => {
+                        if (updated.backgroundColor) updateSetting('qr_input_bg_color', updated.backgroundColor);
+                        if (updated.borderColor) updateSetting('qr_input_border_color', updated.borderColor);
+                        if (updated.borderWidth !== undefined) updateSetting('qr_input_border_width', updated.borderWidth);
+                        if (updated.borderStyle !== undefined) updateSetting('qr_input_border_style', updated.borderStyle);
+                        if (updated.borderRadius !== undefined) updateSetting('qr_input_border_radius', updated.borderRadius);
+                      }}
+                    />
+                  </div>
+
+                  {/* ICONOS (CÁMARA QR Y LOADER CARGA) */}
+                  <div className="lg:col-span-2 rounded-lg p-3 border space-y-3 shadow-sm" style={{ backgroundColor: 'var(--bg-card)', borderColor: 'var(--border-color)' }}>
+                    <div className="pb-2 border-b flex items-center gap-2" style={{ borderColor: 'var(--border-color)' }}>
+                      <Aperture size={18} style={{ color: 'var(--primary-accent)' }} className="shrink-0" />
+                      <div className="flex flex-col leading-tight">
+                        <h3 className="text-xs font-extrabold uppercase tracking-wider" style={{ color: 'var(--text-main)' }}>Iconos</h3>
+                        <span className="text-[10px] font-semibold opacity-75" style={{ color: 'var(--text-muted)' }}>Cámara QR y spinner de Carga</span>
+                      </div>
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-end">
+                      <div className="w-full">
+                        <StylePickerPopover
+                          label="Color de Iconos"
+                          elementType="text"
+                          eventColors={eventColors}
+                          eventColorImage={eventColorImage}
+                          styleConfig={{
+                            color: settings.precarga_icon_color || '#ffffff',
+                            borderColor: settings.precarga_icon_stroke_color || '#000000',
+                            borderWidth: parseFloat(settings.precarga_icon_stroke_width || '0'),
+                            strokeActive: !!settings.precarga_icon_stroke_active,
+                            strokeColor: settings.precarga_icon_stroke_color || '#000000',
+                            strokeWidth: parseFloat(settings.precarga_icon_stroke_width || '2'),
+                            shadowActive: !!settings.precarga_icon_shadow_active,
+                            shadowColor: settings.precarga_icon_shadow_color || '#000000',
+                            shadowBlur: parseFloat(settings.precarga_icon_shadow_blur || '4'),
+                          }}
+                          onChange={(updated: any) => {
+                            const c = updated.color || updated.fillColor || updated.backgroundColor;
+                            if (c) updateSetting('precarga_icon_color', c);
+                            if (updated.borderColor) {
+                              updateSetting('precarga_icon_stroke_color', updated.borderColor);
+                              updateSetting('precarga_icon_stroke_active', true);
+                            }
+                            if (updated.borderWidth !== undefined) {
+                              updateSetting('precarga_icon_stroke_width', updated.borderWidth.toString());
+                              updateSetting('precarga_icon_stroke_active', updated.borderWidth > 0);
+                            }
+                            if (updated.strokeActive !== undefined) updateSetting('precarga_icon_stroke_active', updated.strokeActive);
+                            if (updated.strokeColor) updateSetting('precarga_icon_stroke_color', updated.strokeColor);
+                            if (updated.strokeWidth !== undefined) updateSetting('precarga_icon_stroke_width', updated.strokeWidth.toString());
+                            if (updated.shadowActive !== undefined) updateSetting('precarga_icon_shadow_active', updated.shadowActive);
+                            if (updated.shadowColor) updateSetting('precarga_icon_shadow_color', updated.shadowColor);
+                            if (updated.shadowBlur !== undefined) updateSetting('precarga_icon_shadow_blur', updated.shadowBlur.toString());
+                          }}
+                        />
+                      </div>
+                      <div className="w-full">
+                        <label className="block text-xs font-bold mb-1.5" style={{ color: 'var(--text-muted)' }}>
+                          Tamaño
+                        </label>
+                        <div
+                          className="flex items-center h-9 rounded-xl border overflow-hidden shadow-2xs"
+                          style={{ backgroundColor: 'var(--bg-app)', borderColor: 'var(--border-color)' }}
+                        >
+                          <button
+                            type="button"
+                            onClick={() => updateSetting('precarga_icon_size', Math.max(12, (Number(settings.precarga_icon_size ?? 32)) - 2))}
+                            className="w-8 h-full flex items-center justify-center border-r hover:bg-black/5 dark:hover:bg-white/5 active:scale-95 transition-colors cursor-pointer shrink-0"
+                            style={{ backgroundColor: 'var(--bg-card)', borderColor: 'var(--border-color)', color: 'var(--text-main)' }}
+                            title="Reducir tamaño"
+                          >
+                            <Minus size={12} />
+                          </button>
+                          <div className="flex-1 flex items-center justify-center px-1 min-w-0">
+                            <input
+                              type="number"
+                              min={12}
+                              max={72}
+                              step={1}
+                              value={settings.precarga_icon_size ?? 32}
+                              onChange={(e: React.ChangeEvent<HTMLInputElement>) => {
+                                updateSetting('precarga_icon_size', Number(e.target.value));
+                              }}
+                              className="w-full h-full text-center bg-transparent outline-none font-bold text-xs [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+                              style={{ color: 'var(--text-main)' }}
+                            />
+                            <span className="text-xs font-extrabold opacity-60 ml-0.5 select-none" style={{ color: 'var(--text-muted)' }}>
+                              px
+                            </span>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => updateSetting('precarga_icon_size', Math.min(72, (Number(settings.precarga_icon_size ?? 32)) + 2))}
+                            className="w-8 h-full flex items-center justify-center border-l hover:bg-black/5 dark:hover:bg-white/5 active:scale-95 transition-colors cursor-pointer shrink-0"
+                            style={{ backgroundColor: 'var(--bg-card)', borderColor: 'var(--border-color)', color: 'var(--primary-accent)' }}
+                            title="Aumentar tamaño"
+                          >
+                            <Plus size={12} />
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+                </>
               );
             })()}
 

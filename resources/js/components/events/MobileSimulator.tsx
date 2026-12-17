@@ -114,7 +114,7 @@ export default function MobileSimulator({
             const t = setTimeout(() => setQrIntroExpanded(false), 60);
             return () => clearTimeout(t);
         }
-        if (previewView === 'verificar') {
+        if (previewView === 'verificar' || previewView === 'precarga') {
             setQrIntroExpanded(false);
             setQrContentMode('none');
             setQrScannerBoxVisible(false);
@@ -816,8 +816,8 @@ export default function MobileSimulator({
             <div
                 className={`relative z-20 flex flex-col items-center justify-between w-full h-full transition-all duration-300 ${isLandscape ? "rotate-90" : ""}`}
             >
-                {/* ===== VISTA PRECARGA / SPLASH ===== */}
-                {previewView === "precarga" && (() => {
+                {/* ===== VISTA PRECARGA / SPLASH (UNIFICADA ABAJO) ===== */}
+                {false && previewView === "precarga" && (() => {
                     const eventCfg = getLogoConfig('event', 'precarga');
                     const partnerCfg = getLogoConfig('partner', 'precarga');
                     const precargaTitle = settings.welcome_precarga_text || settings.precarga_title || "Cargando";
@@ -1063,27 +1063,17 @@ export default function MobileSimulator({
                                             {settings.precarga_powered_by_text || 'Powered by'}
                                         </span>
                                         {showLogo && (
-                                            <div
+                                            <img
+                                                src={displayLogo}
+                                                alt="Logo del Proyecto dInvited"
+                                                onClick={(e: React.MouseEvent) => {
+                                                    e.stopPropagation();
+                                                    onSelectElement?.('logos', 'precarga');
+                                                }}
                                                 style={projectLogoStyle}
-                                                className="relative flex items-center justify-center shrink-0"
-                                            >
-                                                {!poweredLogoLoaded && (
-                                                    <div className="w-5 h-5 rounded-full border-2 border-white/30 border-t-white animate-spin" />
-                                                )}
-                                                <img
-                                                    src={displayLogo}
-                                                    alt="Logo del Proyecto dInvited"
-                                                    onLoad={() => setPoweredLogoLoaded(true)}
-                                                    onError={() => setPoweredLogoLoaded(true)}
-                                                    onClick={(e: React.MouseEvent) => {
-                                                        e.stopPropagation();
-                                                        onSelectElement?.('logos', 'precarga');
-                                                    }}
-                                                    style={projectLogoStyle}
-                                                    className={`object-contain drop-shadow-[0_0_10px_rgba(255,255,255,0.4)] shrink-0 cursor-pointer transition-opacity duration-300 ${poweredLogoLoaded ? 'opacity-95 hover:opacity-100' : 'opacity-0 absolute inset-0 pointer-events-none'}`}
-                                                    title="Clic para editar logo en panel derecho"
-                                                />
-                                            </div>
+                                                className="object-contain drop-shadow-[0_0_10px_rgba(255,255,255,0.4)] opacity-95 shrink-0 cursor-pointer hover:opacity-100 transition-opacity"
+                                                title="Clic para editar logo en panel derecho"
+                                            />
                                         )}
                                     </div>
                                 );
@@ -1533,9 +1523,10 @@ export default function MobileSimulator({
                 })()}
 
                 {/* ===== VISTA ESCÁNER QR ===== */}
-                {/* ===== VISTA QR / MENSAJE (TRANSICIÓN UNIFICADA) ===== */}
-                {(previewView === "qr" || previewView === "verificar") && (() => {
+                {/* ===== VISTA QR / MENSAJE / CARGA (TRANSICIÓN UNIFICADA) ===== */}
+                {(previewView === "qr" || previewView === "verificar" || previewView === "precarga") && (() => {
                     const isVerify = previewView === "verificar";
+                    const isPrecarga = previewView === "precarga";
                     const showLogo = settings.precarga_show_logo ?? settings.partner_logo_show_precarga ?? true;
                     const poweredPos = settings.precarga_powered_by_position || settings.partner_logo_precarga_powered_by_position || 'top';
                     let flexDirClass = 'flex-col';
@@ -1692,7 +1683,22 @@ export default function MobileSimulator({
                                             />
 
                                             <div className="flex flex-col items-center gap-1.5 opacity-90 mt-2">
-                                                <Camera className="w-8 h-8 text-white drop-shadow-md" />
+                                                <Camera
+                                                    strokeWidth={settings.precarga_icon_stroke_active ? parseFloat(settings.precarga_icon_stroke_width || '2') : 2}
+                                                    style={{
+                                                        color: settings.precarga_icon_color || '#ffffff',
+                                                        width: settings.precarga_icon_size ? `${settings.precarga_icon_size}px` : '32px',
+                                                        height: settings.precarga_icon_size ? `${settings.precarga_icon_size}px` : '32px',
+                                                        filter: [
+                                                            settings.precarga_icon_stroke_active && settings.precarga_icon_stroke_color
+                                                                ? `drop-shadow(0 0 ${settings.precarga_icon_stroke_width || 1}px ${settings.precarga_icon_stroke_color})`
+                                                                : '',
+                                                            settings.precarga_icon_shadow_active && settings.precarga_icon_shadow_color
+                                                                ? `drop-shadow(0 0 ${settings.precarga_icon_shadow_blur || 4}px ${settings.precarga_icon_shadow_color})`
+                                                                : '',
+                                                        ].filter(Boolean).join(' ') || 'drop-shadow(0 2px 4px rgba(0,0,0,0.45))',
+                                                    }}
+                                                />
                                                 <span className="text-[10px] text-white font-medium tracking-wide drop-shadow-md text-center px-3">
                                                     {onNavigate && qrCameraDenied
                                                         ? 'Para poder usar la app debes darle permiso a la cámara'
@@ -1738,15 +1744,15 @@ export default function MobileSimulator({
                                             if (!onNavigate) onSelectElement?.('fondos', 'mensaje');
                                         }}
                                         className={`absolute left-1/2 -translate-x-1/2 flex flex-col justify-center shrink-0 select-none z-10 drop-shadow-[0_-8px_20px_rgba(0,0,0,0.5)] cursor-pointer ${
-                                            qrMoveToCenter ? 'bottom-[calc(50%-100px)]' : 'bottom-0'
+                                            qrMoveToCenter ? 'bottom-1/2 translate-y-1/2' : 'bottom-0 translate-y-0'
                                         } ${
                                             qrResizeCard
-                                                ? 'w-[88%] h-[200px] rounded-2xl'
+                                                ? 'w-[88%] h-auto min-h-[140px] py-5 rounded-2xl'
                                                 : `w-full ${qrIntroExpanded ? 'h-full' : 'h-[45%]'}`
                                         }`}
                                         style={{
                                             transition: 'bottom 700ms ease-in-out, transform 700ms ease-in-out, width 1000ms ease-in-out, height 1000ms ease-in-out, border-radius 700ms ease-in-out',
-                                            ...(isVerify ? {
+                                            ...(isVerify || isPrecarga ? {
                                                 borderWidth: `${settings.precarga_card_border_width ?? 1}px`,
                                                 borderStyle: 'solid',
                                                 borderColor: settings.precarga_card_border_color || 'rgba(255, 255, 255, 0.2)',
@@ -1758,8 +1764,8 @@ export default function MobileSimulator({
                                         <div
                                             className={`absolute inset-0 w-full h-full pointer-events-none z-0 overflow-hidden transition-all duration-700 ease-in-out ${qrResizeCard ? 'rounded-2xl' : ''}`}
                                             style={{
-                                                WebkitMaskImage: (qrIntroExpanded || qrCurveFlat || isVerify) ? undefined : qrEncodedMask,
-                                                maskImage: (qrIntroExpanded || qrCurveFlat || isVerify) ? undefined : qrEncodedMask,
+                                                WebkitMaskImage: (qrIntroExpanded || qrCurveFlat || isVerify || isPrecarga) ? undefined : qrEncodedMask,
+                                                maskImage: (qrIntroExpanded || qrCurveFlat || isVerify || isPrecarga) ? undefined : qrEncodedMask,
                                                 WebkitMaskSize: "100% 100%",
                                                 maskSize: "100% 100%",
                                                 WebkitMaskRepeat: "no-repeat",
@@ -1816,15 +1822,83 @@ export default function MobileSimulator({
                                         </div>
 
                                         {/* CONTENIDO INTERNO: CENTRADO VERTICALMENTE ENTRE LA MEDIA LUNA Y EL LOGO */}
-                                        <div className={`relative z-10 w-full h-full px-4 ${isVerify ? 'pb-2.5' : 'pb-12'} flex flex-col items-center`}>
+                                        <div className={`relative z-10 w-full h-full px-4 ${(isVerify || isPrecarga) ? 'pb-2.5' : 'pb-12'} flex flex-col items-center`}>
                                             {/* ZONA CENTRAL DEL CONTENEDOR: CENTRADO ENTRE LA PARTE DE ARRIBA DE LA MEDIA LUNA Y EL LOGO */}
                                             <div className="w-full flex-1 flex flex-col items-center justify-center gap-2.5 my-auto">
-                                                {qrContentMode === 'verify' ? (
+                                                {isPrecarga ? (
+                                                    <div className="flex flex-col items-center text-center gap-2 px-2 animate-[fadeIn_350ms_ease-out]">
+                                                        <Loader2
+                                                            className="animate-spin opacity-90"
+                                                            strokeWidth={settings.precarga_icon_stroke_active ? parseFloat(settings.precarga_icon_stroke_width || '2') : 2}
+                                                            style={{
+                                                                color: settings.precarga_icon_color || '#ffffff',
+                                                                width: settings.precarga_icon_size ? `${settings.precarga_icon_size}px` : '28px',
+                                                                height: settings.precarga_icon_size ? `${settings.precarga_icon_size}px` : '28px',
+                                                                filter: [
+                                                                    settings.precarga_icon_stroke_active && settings.precarga_icon_stroke_color
+                                                                        ? `drop-shadow(0 0 ${settings.precarga_icon_stroke_width || 1}px ${settings.precarga_icon_stroke_color})`
+                                                                        : '',
+                                                                    settings.precarga_icon_shadow_active && settings.precarga_icon_shadow_color
+                                                                        ? `drop-shadow(0 0 ${settings.precarga_icon_shadow_blur || 4}px ${settings.precarga_icon_shadow_color})`
+                                                                        : '',
+                                                                ].filter(Boolean).join(' ') || undefined,
+                                                            }}
+                                                        />
+                                                        <p
+                                                            className="tracking-wide"
+                                                            style={{
+                                                                fontFamily: settings.precarga_title_font_family || settings.global_title_font_family || 'Inter',
+                                                                fontSize: settings.precarga_title_font_size ? `${settings.precarga_title_font_size}px` : '14px',
+                                                                color: settings.precarga_title_font_color || '#ffffff',
+                                                                fontWeight: settings.precarga_title_font_weight || 'bold',
+                                                                fontStyle: settings.precarga_title_font_style || 'normal',
+                                                                textDecoration: settings.precarga_title_text_decoration || 'none',
+                                                            }}
+                                                        >
+                                                            {settings.welcome_precarga_text || settings.precarga_title || 'Cargando'}
+                                                        </p>
+                                                        <p
+                                                            style={{
+                                                                fontFamily: settings.precarga_subtitle_font_family || settings.global_text_font_family || 'Inter',
+                                                                fontSize: settings.precarga_subtitle_font_size ? `${settings.precarga_subtitle_font_size}px` : '10px',
+                                                                color: settings.precarga_subtitle_font_color || '#e2e8f0',
+                                                                fontWeight: settings.precarga_subtitle_font_weight || 'normal',
+                                                                fontStyle: settings.precarga_subtitle_font_style || 'normal',
+                                                                textDecoration: settings.precarga_subtitle_text_decoration || 'none',
+                                                            }}
+                                                        >
+                                                            {settings.precarga_subtitle || 'Espere por favor'}
+                                                        </p>
+                                                    </div>
+                                                ) : qrContentMode === 'verify' ? (
                                                     <div className="flex flex-col items-center text-center gap-2.5 px-2 animate-[fadeIn_350ms_ease-out]">
-                                                        <p className="text-base font-extrabold tracking-wide text-white">
+                                                        <p
+                                                            className="tracking-wide"
+                                                            style={{
+                                                                fontFamily: settings.precarga_title_font_family || settings.global_title_font_family || 'Inter',
+                                                                fontSize: settings.precarga_title_font_size ? `${settings.precarga_title_font_size}px` : '14px',
+                                                                color: settings.precarga_title_font_color || '#ffffff',
+                                                                fontWeight: settings.precarga_title_font_weight || 'bold',
+                                                                fontStyle: settings.precarga_title_font_style || 'normal',
+                                                                textDecoration: settings.precarga_title_text_decoration || 'none',
+                                                                WebkitTextStroke: settings.precarga_title_stroke_active && settings.precarga_title_stroke_color ? `${settings.precarga_title_stroke_width || 1}px ${settings.precarga_title_stroke_color}` : undefined,
+                                                                textShadow: settings.precarga_title_shadow_active && settings.precarga_title_shadow_color ? `0 0 ${settings.precarga_title_shadow_blur || 4}px ${settings.precarga_title_shadow_color}` : undefined,
+                                                            }}
+                                                        >
                                                             {verifyTitle || 'Verificando evento'}
                                                         </p>
-                                                        <p className="text-xs font-medium text-white/80">
+                                                        <p
+                                                            style={{
+                                                                fontFamily: settings.precarga_subtitle_font_family || settings.global_text_font_family || 'Inter',
+                                                                fontSize: settings.precarga_subtitle_font_size ? `${settings.precarga_subtitle_font_size}px` : '10px',
+                                                                color: settings.precarga_subtitle_font_color || '#e2e8f0',
+                                                                fontWeight: settings.precarga_subtitle_font_weight || 'normal',
+                                                                fontStyle: settings.precarga_subtitle_font_style || 'normal',
+                                                                textDecoration: settings.precarga_subtitle_text_decoration || 'none',
+                                                                WebkitTextStroke: settings.precarga_subtitle_stroke_active && settings.precarga_subtitle_stroke_color ? `${settings.precarga_subtitle_stroke_width || 1}px ${settings.precarga_subtitle_stroke_color}` : undefined,
+                                                                textShadow: settings.precarga_subtitle_shadow_active && settings.precarga_subtitle_shadow_color ? `0 0 ${settings.precarga_subtitle_shadow_blur || 4}px ${settings.precarga_subtitle_shadow_color}` : undefined,
+                                                            }}
+                                                        >
                                                             {verifySubtitle || 'Comprobando código y disponibilidad...'}
                                                         </p>
                                                         {(onVerifyContinue || !onNavigate) && (() => {
