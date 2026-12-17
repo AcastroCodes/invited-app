@@ -481,124 +481,6 @@ export default function AppMovilConfig() {
         </div>
 
         {/* BARRA DE SUBMENÚ FIJA: CONTEXTO A LA IZQUIERDA Y BOTONES PRECARGA / QR A LA DERECHA */}
-        <div
-          className="flex flex-col sm:flex-row items-start sm:items-center justify-between p-2.5 rounded-lg border gap-2 shrink-0 shadow-2xs"
-          style={{ backgroundColor: 'var(--bg-card)', borderColor: 'var(--border-color)' }}
-        >
-          {/* LADO IZQUIERDO: TÍTULO / CONTEXTO SEGÚN PESTAÑA */}
-          <div className="flex items-center gap-2">
-            {precargaSubTab === 'fuentes' && (
-              <>
-                <Type size={17} style={{ color: 'var(--primary-accent)' }} className="shrink-0" />
-                <div>
-                  <h3 className="text-xs font-black uppercase tracking-wider" style={{ color: 'var(--text-main)' }}>
-                    Fuentes y Textos
-                  </h3>
-                  <p className="text-[11px] font-medium" style={{ color: 'var(--text-muted)' }}>
-                    {previewView === 'qr' ? 'Editando textos de pantalla QR' : 'Editando textos de pantalla Precarga'}
-                  </p>
-                </div>
-              </>
-            )}
-            {precargaSubTab === 'fondos' && (
-              <>
-                <Palette size={17} style={{ color: 'var(--primary-accent)' }} className="shrink-0" />
-                <div>
-                  <h3 className="text-xs font-black uppercase tracking-wider" style={{ color: 'var(--text-main)' }}>
-                    Contenedor y Fondos
-                  </h3>
-                  <p className="text-[11px] font-medium" style={{ color: 'var(--text-muted)' }}>
-                    {previewView === 'qr' ? 'Editando contenedores de QR' : 'Editando contenedores de Precarga'}
-                  </p>
-                </div>
-              </>
-            )}
-            {precargaSubTab === 'logos' && (
-              <>
-                <ImageIcon size={17} style={{ color: 'var(--primary-accent)' }} className="shrink-0" />
-                <div>
-                  <h3 className="text-xs font-black uppercase tracking-wider" style={{ color: 'var(--text-main)' }}>
-                    Logo del Programa
-                  </h3>
-                  <p className="text-[11px] font-medium" style={{ color: 'var(--text-muted)' }}>
-                    {previewView === 'qr' ? 'Logo en pantalla QR' : 'Logo en pantalla de Precarga'}
-                  </p>
-                </div>
-              </>
-            )}
-          </div>
-
-          {/* LADO DERECHO: BOTONES PRECARGA Y ESCÁNER QR */}
-          <div
-            className="flex items-center p-1 rounded-lg border gap-1 self-stretch sm:self-auto shrink-0"
-            style={{ backgroundColor: 'var(--bg-app)', borderColor: 'var(--border-color)' }}
-          >
-            <button
-              type="button"
-              onClick={() => {
-                setPreviewView('qr');
-                setPrecargaLogoState('qr');
-                if (precargaTextTarget === 'title' || precargaTextTarget === 'subtitle') {
-                  setPrecargaTextTarget('button');
-                }
-                if (precargaContainerTarget === 'fondo') {
-                  setPrecargaContainerTarget('mensaje');
-                }
-              }}
-              className="flex-1 sm:flex-none px-4 py-1.5 rounded-md text-xs font-black transition-all flex items-center justify-center gap-1.5 cursor-pointer shadow-2xs"
-              style={{
-                backgroundColor: previewView === 'qr' ? 'var(--primary-accent)' : 'transparent',
-                color: previewView === 'qr' ? '#ffffff' : 'var(--text-muted)',
-              }}
-            >
-              <QrCode size={13} />
-              <span>QR</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setPreviewView('verificar');
-                setPrecargaLogoState('verificar');
-                if (precargaTextTarget === 'code') {
-                  setPrecargaTextTarget('button');
-                }
-                if (precargaContainerTarget === 'fondo' || precargaContainerTarget === 'input') {
-                  setPrecargaContainerTarget('mensaje');
-                }
-              }}
-              className="flex-1 sm:flex-none px-4 py-1.5 rounded-md text-xs font-black transition-all flex items-center justify-center gap-1.5 cursor-pointer shadow-2xs"
-              style={{
-                backgroundColor: previewView === 'verificar' ? 'var(--primary-accent)' : 'transparent',
-                color: previewView === 'verificar' ? '#ffffff' : 'var(--text-muted)',
-              }}
-            >
-              <MessageCircle size={13} />
-              <span>Mensaje</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setPreviewView('precarga');
-                setPrecargaLogoState('precarga');
-                if (precargaTextTarget === 'button' || precargaTextTarget === 'code') {
-                  setPrecargaTextTarget('title');
-                }
-                if (precargaContainerTarget === 'input') {
-                  setPrecargaContainerTarget('fondo');
-                }
-              }}
-              className="flex-1 sm:flex-none px-4 py-1.5 rounded-md text-xs font-black transition-all flex items-center justify-center gap-1.5 cursor-pointer shadow-2xs"
-              style={{
-                backgroundColor: previewView === 'precarga' ? 'var(--primary-accent)' : 'transparent',
-                color: previewView === 'precarga' ? '#ffffff' : 'var(--text-muted)',
-              }}
-            >
-              <Hourglass size={13} />
-              <span>Carga</span>
-            </button>
-          </div>
-        </div>
-
         {/* CONTENEDOR CON SCROLL ÚNICAMENTE PARA EL CONTENIDO */}
         <div className="overflow-y-auto pr-1 flex-1 space-y-4 pt-1">
 
@@ -774,39 +656,63 @@ export default function AppMovilConfig() {
                       </div>
                     )}
 
-                    {/* Fila de controles */}
-                    <div className={`flex flex-col md:flex-row items-stretch md:items-end gap-3 ${isPoweredByDisabled ? 'opacity-50 pointer-events-none' : ''}`}>
-                      {/* 1. Texto / Placeholder */}
-                      <div className="w-full md:w-52 shrink-0">
-                        <label className="block text-xs font-bold mb-1.5" style={{ color: 'var(--text-muted)' }}>
-                          {isCode ? 'Placeholder de Código' : isBtn ? 'Texto del Botón' : 'Texto a mostrar'}
-                        </label>
+                    {/* Fila de controles: 1/3 texto por vista + 2/3 tipografía */}
+                    <div className={`grid grid-cols-1 lg:grid-cols-3 gap-4 ${isPoweredByDisabled ? 'opacity-50 pointer-events-none' : ''}`}>
+                      {/* Columna izquierda (1/3): Texto a mostrar + selector QR / Mensaje / Carga en la misma fila */}
+                      <div className="lg:col-span-1 p-3 rounded-xl border space-y-2" style={{ backgroundColor: 'var(--bg-app)', borderColor: 'var(--border-color)' }}>
+                        <div className="flex items-center justify-between gap-2">
+                          <label className="text-[11px] font-bold shrink-0" style={{ color: 'var(--text-muted)' }}>
+                            {isBtn ? 'Texto del Botón' : 'Texto a mostrar'}
+                          </label>
+                          <div className="flex items-center p-0.5 rounded-lg border gap-0.5" style={{ backgroundColor: 'var(--bg-card)', borderColor: 'var(--border-color)' }}>
+                            {[
+                              { id: 'qr', label: 'QR' },
+                              { id: 'verificar', label: 'Mensaje' },
+                              { id: 'precarga', label: 'Carga' },
+                            ].map((v) => (
+                              <button
+                                key={v.id}
+                                type="button"
+                                onClick={() => setPreviewView(v.id)}
+                                className="px-2 py-0.5 rounded-md text-[10px] font-bold transition-all cursor-pointer"
+                                style={{
+                                  backgroundColor: previewView === v.id ? 'var(--primary-accent)' : 'transparent',
+                                  color: previewView === v.id ? '#ffffff' : 'var(--text-muted)',
+                                }}
+                              >
+                                {v.label}
+                              </button>
+                            ))}
+                          </div>
+                        </div>
                         <input
-                          type="text"
-                          disabled={isPoweredByDisabled}
-                          value={textVal}
-                          onChange={(e: React.ChangeEvent<HTMLInputElement>) => {
-                            const val = e.target.value;
-                            if (isBtn) {
-                              updateSetting('welcome_button_text', val);
-                            } else if (isCode) {
-                              updateSetting('welcome_qr_placeholder', val);
-                            } else if (target === 'title') {
-                              updateSetting('welcome_precarga_text', val);
-                              updateSetting('precarga_title', val);
-                            } else if (target === 'subtitle') {
-                              updateSetting('precarga_subtitle', val);
-                            } else {
-                              updateSetting('precarga_powered_by_text', val);
-                            }
-                          }}
-                          placeholder={`Ej: ${configMeta.defaultVal}`}
-                          className="w-full h-9 rounded-xl px-3 border outline-none text-xs font-medium"
-                          style={{ backgroundColor: 'var(--bg-app)', borderColor: 'var(--border-color)', color: 'var(--text-main)' }}
+                            type="text"
+                            disabled={isPoweredByDisabled}
+                            value={textVal}
+                            onChange={(e: React.ChangeEvent<HTMLInputElement>) => {
+                              const val = e.target.value;
+                              if (isBtn) {
+                                updateSetting('welcome_button_text', val);
+                              } else if (isCode) {
+                                updateSetting('welcome_qr_placeholder', val);
+                              } else if (target === 'title') {
+                                updateSetting('welcome_precarga_text', val);
+                                updateSetting('precarga_title', val);
+                              } else if (target === 'subtitle') {
+                                updateSetting('precarga_subtitle', val);
+                              } else {
+                                updateSetting('precarga_powered_by_text', val);
+                              }
+                            }}
+                            placeholder={`Ej: ${configMeta.defaultVal}`}
+                            className="w-full h-9 rounded-xl px-3 border outline-none text-xs font-medium"
+                          style={{ backgroundColor: 'var(--bg-card)', borderColor: 'var(--border-color)', color: 'var(--text-main)' }}
                         />
                       </div>
 
-                      {/* 2. Fuente */}
+                      {/* Columna derecha (2/3): controles de fuente */}
+                      <div className="lg:col-span-2 flex flex-col md:flex-row items-stretch md:items-end gap-3">
+                        {/* Fuente */}
                       <div className="flex-1 min-w-[180px]">
                         <FontPicker
                           label="Fuente"
@@ -998,25 +904,17 @@ export default function AppMovilConfig() {
                         />
                       </div>
                     </div>
+                    </div>
                   </div>
                 );
               };
 
               return (
                 <div className="space-y-3.5">
-                  {!isQrView ? (
-                    <>
-                      {renderTextSection('title')}
-                      {renderTextSection('subtitle')}
-                      {renderTextSection('powered_by')}
-                    </>
-                  ) : (
-                    <>
-                      {renderTextSection('button')}
-                      {renderTextSection('code')}
-                      {renderTextSection('powered_by')}
-                    </>
-                  )}
+                  {renderTextSection('title')}
+                  {renderTextSection('subtitle')}
+                  {renderTextSection('button')}
+                  {renderTextSection('powered_by')}
                 </div>
               );
             })()}
@@ -2491,6 +2389,95 @@ export default function AppMovilConfig() {
                 </div>
               );
             })()}
+            {precargaSubTab === 'textos' && (
+              <div className="space-y-4">
+                {/* Escáner QR */}
+                <div className="p-4 rounded-xl border space-y-3" style={{ backgroundColor: 'var(--bg-card)', borderColor: 'var(--border-color)' }}>
+                  <div className="flex items-center gap-2">
+                    <QrCode size={15} className="text-indigo-400" />
+                    <h4 className="text-xs font-black uppercase tracking-wider" style={{ color: 'var(--text-main)' }}>Escáner QR</h4>
+                  </div>
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                    <div>
+                      <label className="block text-xs font-bold mb-1.5" style={{ color: 'var(--text-muted)' }}>Texto del Botón</label>
+                      <input
+                        type="text"
+                        value={settings.welcome_button_text ?? 'Entrar'}
+                        onChange={(e) => updateSetting('welcome_button_text', e.target.value)}
+                        placeholder="Ej: Entrar"
+                        className="w-full h-9 rounded-xl px-3 border outline-none text-xs font-medium"
+                        style={{ backgroundColor: 'var(--bg-app)', borderColor: 'var(--border-color)', color: 'var(--text-main)' }}
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-bold mb-1.5" style={{ color: 'var(--text-muted)' }}>Placeholder de Código</label>
+                      <input
+                        type="text"
+                        value={settings.welcome_qr_placeholder ?? 'CÓDIGO'}
+                        onChange={(e) => updateSetting('welcome_qr_placeholder', e.target.value)}
+                        placeholder="Ej: CÓDIGO"
+                        className="w-full h-9 rounded-xl px-3 border outline-none text-xs font-medium"
+                        style={{ backgroundColor: 'var(--bg-app)', borderColor: 'var(--border-color)', color: 'var(--text-main)' }}
+                      />
+                    </div>
+                  </div>
+                </div>
+
+                {/* Carga */}
+                <div className="p-4 rounded-xl border space-y-3" style={{ backgroundColor: 'var(--bg-card)', borderColor: 'var(--border-color)' }}>
+                  <div className="flex items-center gap-2">
+                    <Hourglass size={15} className="text-indigo-400" />
+                    <h4 className="text-xs font-black uppercase tracking-wider" style={{ color: 'var(--text-main)' }}>Carga</h4>
+                  </div>
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                    <div>
+                      <label className="block text-xs font-bold mb-1.5" style={{ color: 'var(--text-muted)' }}>Título Principal</label>
+                      <input
+                        type="text"
+                        value={settings.welcome_precarga_text ?? settings.precarga_title ?? 'Cargando'}
+                        onChange={(e) => {
+                          updateSetting('welcome_precarga_text', e.target.value);
+                          updateSetting('precarga_title', e.target.value);
+                        }}
+                        placeholder="Ej: Cargando"
+                        className="w-full h-9 rounded-xl px-3 border outline-none text-xs font-medium"
+                        style={{ backgroundColor: 'var(--bg-app)', borderColor: 'var(--border-color)', color: 'var(--text-main)' }}
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-bold mb-1.5" style={{ color: 'var(--text-muted)' }}>Subtítulo</label>
+                      <input
+                        type="text"
+                        value={settings.precarga_subtitle ?? 'Espere por favor'}
+                        onChange={(e) => updateSetting('precarga_subtitle', e.target.value)}
+                        placeholder="Ej: Espere por favor"
+                        className="w-full h-9 rounded-xl px-3 border outline-none text-xs font-medium"
+                        style={{ backgroundColor: 'var(--bg-app)', borderColor: 'var(--border-color)', color: 'var(--text-main)' }}
+                      />
+                    </div>
+                  </div>
+                </div>
+
+                {/* Pie de pantalla */}
+                <div className="p-4 rounded-xl border space-y-3" style={{ backgroundColor: 'var(--bg-card)', borderColor: 'var(--border-color)' }}>
+                  <div className="flex items-center gap-2">
+                    <Type size={15} className="text-indigo-400" />
+                    <h4 className="text-xs font-black uppercase tracking-wider" style={{ color: 'var(--text-main)' }}>Pie de pantalla</h4>
+                  </div>
+                  <div>
+                    <label className="block text-xs font-bold mb-1.5" style={{ color: 'var(--text-muted)' }}>Texto Powered by</label>
+                    <input
+                      type="text"
+                      value={settings.precarga_powered_by_text ?? 'Powered by'}
+                      onChange={(e) => updateSetting('precarga_powered_by_text', e.target.value)}
+                      placeholder="Ej: Powered by"
+                      className="w-full h-9 rounded-xl px-3 border outline-none text-xs font-medium"
+                      style={{ backgroundColor: 'var(--bg-app)', borderColor: 'var(--border-color)', color: 'var(--text-main)' }}
+                    />
+                  </div>
+                </div>
+              </div>
+            )}
           </div>
         </div>
       </div>
