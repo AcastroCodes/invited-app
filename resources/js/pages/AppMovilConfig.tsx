@@ -215,7 +215,7 @@ export default function AppMovilConfig() {
   const [precargaTextTarget, setPrecargaTextTarget] = useState<'title' | 'subtitle' | 'button' | 'code' | 'powered_by'>('title');
   const [precargaContainerTarget, setPrecargaContainerTarget] = useState<'fondo' | 'mensaje' | 'visor' | 'input'>('fondo');
   const [buttonState, setButtonState] = useState<'normal' | 'hover'>('normal');
-  const [precargaLogoState, setPrecargaLogoState] = useState<'precarga' | 'qr'>('precarga');
+  const [precargaLogoState, setPrecargaLogoState] = useState<'precarga' | 'qr' | 'verificar'>('precarga');
   const [containerTarget, setContainerTarget] = useState<'fondo' | 'mensaje' | 'botones'>('fondo');
 
   const [showGradientModal, setShowGradientModal] = useState(false);
@@ -401,9 +401,9 @@ export default function AppMovilConfig() {
               }}
             >
               {[
-                { id: 'precarga', label: 'Precarga', icon: Hourglass },
                 { id: 'qr', label: 'QR', icon: QrCode },
                 { id: 'verificar', label: 'Mensaje', icon: MessageCircle },
+                { id: 'precarga', label: 'Carga', icon: Hourglass },
               ].map((viewItem) => {
                 const Icon = viewItem.icon;
                 const isActive = previewView === viewItem.id;
@@ -536,27 +536,6 @@ export default function AppMovilConfig() {
             <button
               type="button"
               onClick={() => {
-                setPreviewView('precarga');
-                setPrecargaLogoState('precarga');
-                if (precargaTextTarget === 'button' || precargaTextTarget === 'code') {
-                  setPrecargaTextTarget('title');
-                }
-                if (precargaContainerTarget === 'input') {
-                  setPrecargaContainerTarget('fondo');
-                }
-              }}
-              className="flex-1 sm:flex-none px-4 py-1.5 rounded-md text-xs font-black transition-all flex items-center justify-center gap-1.5 cursor-pointer shadow-2xs"
-              style={{
-                backgroundColor: previewView === 'precarga' ? 'var(--primary-accent)' : 'transparent',
-                color: previewView === 'precarga' ? '#ffffff' : 'var(--text-muted)',
-              }}
-            >
-              <Hourglass size={13} />
-              <span>Precarga</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => {
                 setPreviewView('qr');
                 setPrecargaLogoState('qr');
                 if (precargaTextTarget === 'title' || precargaTextTarget === 'subtitle') {
@@ -574,6 +553,48 @@ export default function AppMovilConfig() {
             >
               <QrCode size={13} />
               <span>QR</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setPreviewView('verificar');
+                setPrecargaLogoState('verificar');
+                if (precargaTextTarget === 'code') {
+                  setPrecargaTextTarget('button');
+                }
+                if (precargaContainerTarget === 'fondo' || precargaContainerTarget === 'input') {
+                  setPrecargaContainerTarget('mensaje');
+                }
+              }}
+              className="flex-1 sm:flex-none px-4 py-1.5 rounded-md text-xs font-black transition-all flex items-center justify-center gap-1.5 cursor-pointer shadow-2xs"
+              style={{
+                backgroundColor: previewView === 'verificar' ? 'var(--primary-accent)' : 'transparent',
+                color: previewView === 'verificar' ? '#ffffff' : 'var(--text-muted)',
+              }}
+            >
+              <MessageCircle size={13} />
+              <span>Mensaje</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setPreviewView('precarga');
+                setPrecargaLogoState('precarga');
+                if (precargaTextTarget === 'button' || precargaTextTarget === 'code') {
+                  setPrecargaTextTarget('title');
+                }
+                if (precargaContainerTarget === 'input') {
+                  setPrecargaContainerTarget('fondo');
+                }
+              }}
+              className="flex-1 sm:flex-none px-4 py-1.5 rounded-md text-xs font-black transition-all flex items-center justify-center gap-1.5 cursor-pointer shadow-2xs"
+              style={{
+                backgroundColor: previewView === 'precarga' ? 'var(--primary-accent)' : 'transparent',
+                color: previewView === 'precarga' ? '#ffffff' : 'var(--text-muted)',
+              }}
+            >
+              <Hourglass size={13} />
+              <span>Carga</span>
             </button>
           </div>
         </div>

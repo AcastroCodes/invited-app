@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useParams } from 'react-router-dom';
 import { Maximize2, Minimize2 } from 'lucide-react';
 import MobileSimulator from '../../components/events/MobileSimulator';
@@ -258,6 +258,29 @@ export default function PublicEventPhotos() {
         };
     }, []);
 
+    const verifyTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+    const verifyNextActionRef = useRef<(() => void) | null>(null);
+
+    const scheduleVerifyAction = (action: () => void, delayMs: number) => {
+        if (verifyTimeoutRef.current) clearTimeout(verifyTimeoutRef.current);
+        verifyNextActionRef.current = action;
+        verifyTimeoutRef.current = setTimeout(() => {
+            verifyTimeoutRef.current = null;
+            verifyNextActionRef.current = null;
+            action();
+        }, delayMs);
+    };
+
+    const handleVerifyContinue = () => {
+        if (verifyTimeoutRef.current) {
+            clearTimeout(verifyTimeoutRef.current);
+            verifyTimeoutRef.current = null;
+        }
+        const action = verifyNextActionRef.current;
+        verifyNextActionRef.current = null;
+        if (action) action();
+    };
+
     const handleQrScanned = async (code: string) => {
         ensureFullScreen();
         setVerifyTitle('Verificando evento');
@@ -268,7 +291,7 @@ export default function PublicEventPhotos() {
             if (!res.ok) {
                 setVerifyTitle('Evento no encontrado');
                 setVerifySubtitle(`El código ${code} no existe o fue eliminado`);
-                setTimeout(() => setStep('qr'), 2200);
+                scheduleVerifyAction(() => setStep('qr'), 2200);
                 return;
             }
             const json = await res.json();
@@ -276,7 +299,7 @@ export default function PublicEventPhotos() {
             if (ev?.status === 'inactive' || ev?.status === 'cancelled') {
                 setVerifyTitle('Evento inactivo');
                 setVerifySubtitle('Este evento no se encuentra disponible actualmente');
-                setTimeout(() => setStep('qr'), 2500);
+                scheduleVerifyAction(() => setStep('qr'), 2500);
                 return;
             }
             if (ev?.event_date) {
@@ -285,7 +308,7 @@ export default function PublicEventPhotos() {
                 if (!Number.isNaN(evDate.getTime()) && evDate < today) {
                     setVerifyTitle('Evento caducado');
                     setVerifySubtitle('La fecha de este evento ya finalizó');
-                    setTimeout(() => setStep('qr'), 2500);
+                    scheduleVerifyAction(() => setStep('qr'), 2500);
                     return;
                 }
             }
@@ -331,7 +354,7 @@ export default function PublicEventPhotos() {
         } catch {
             setVerifyTitle('Error de conexión');
             setVerifySubtitle(`No se pudo verificar el código ${code}`);
-            setTimeout(() => setStep('qr'), 2200);
+            scheduleVerifyAction(() => setStep('qr'), 2200);
         }
     };
 
@@ -441,6 +464,7 @@ export default function PublicEventPhotos() {
                     data={{ settings }}
                     event={{ ...eventData, title: settings.welcome_title || eventData?.name || eventData?.title }}
                     previewView={step}
+                    onVerifyContinue={handleVerifyContinue}
                     onNavigate={(nextView) => {
                         if (nextView === 'welcome_next') {
                             goNextFromWelcome();

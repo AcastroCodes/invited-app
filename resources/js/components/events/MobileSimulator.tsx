@@ -46,6 +46,7 @@ interface MobileSimulatorProps {
     onQrScanned?: (code: string) => void;
     verifyTitle?: string;
     verifySubtitle?: string;
+    onVerifyContinue?: () => void;
 }
 
 export default function MobileSimulator({
@@ -61,6 +62,7 @@ export default function MobileSimulator({
     onQrScanned,
     verifyTitle,
     verifySubtitle,
+    onVerifyContinue,
 }: MobileSimulatorProps) {
     const settings = data?.settings || {};
     const [previewCodeInput, setPreviewCodeInput] = React.useState("");
@@ -79,6 +81,10 @@ export default function MobileSimulator({
     const [qrCameraDenied, setQrCameraDenied] = React.useState(false);
     const [qrScannerBoxVisible, setQrScannerBoxVisible] = React.useState(true);
     const [qrContentMode, setQrContentMode] = React.useState<'qr' | 'verify' | 'none'>('qr');
+    const [poweredLogoLoaded, setPoweredLogoLoaded] = React.useState(false);
+    React.useEffect(() => {
+        setPoweredLogoLoaded(false);
+    }, [settings.project_logo_precarga_url]);
     const prevPreviewViewRef = React.useRef(previewView);
     React.useEffect(() => {
         const prev = prevPreviewViewRef.current;
@@ -1057,17 +1063,27 @@ export default function MobileSimulator({
                                             {settings.precarga_powered_by_text || 'Powered by'}
                                         </span>
                                         {showLogo && (
-                                            <img
-                                                src={displayLogo}
-                                                alt="Logo del Proyecto dInvited"
-                                                onClick={(e: React.MouseEvent) => {
-                                                    e.stopPropagation();
-                                                    onSelectElement?.('logos', 'precarga');
-                                                }}
+                                            <div
                                                 style={projectLogoStyle}
-                                                className="object-contain drop-shadow-[0_0_10px_rgba(255,255,255,0.4)] opacity-95 shrink-0 cursor-pointer hover:opacity-100 transition-opacity"
-                                                title="Clic para editar logo en panel derecho"
-                                            />
+                                                className="relative flex items-center justify-center shrink-0"
+                                            >
+                                                {!poweredLogoLoaded && (
+                                                    <div className="w-5 h-5 rounded-full border-2 border-white/30 border-t-white animate-spin" />
+                                                )}
+                                                <img
+                                                    src={displayLogo}
+                                                    alt="Logo del Proyecto dInvited"
+                                                    onLoad={() => setPoweredLogoLoaded(true)}
+                                                    onError={() => setPoweredLogoLoaded(true)}
+                                                    onClick={(e: React.MouseEvent) => {
+                                                        e.stopPropagation();
+                                                        onSelectElement?.('logos', 'precarga');
+                                                    }}
+                                                    style={projectLogoStyle}
+                                                    className={`object-contain drop-shadow-[0_0_10px_rgba(255,255,255,0.4)] shrink-0 cursor-pointer transition-opacity duration-300 ${poweredLogoLoaded ? 'opacity-95 hover:opacity-100' : 'opacity-0 absolute inset-0 pointer-events-none'}`}
+                                                    title="Clic para editar logo en panel derecho"
+                                                />
+                                            </div>
                                         )}
                                     </div>
                                 );
@@ -1804,13 +1820,58 @@ export default function MobileSimulator({
                                             {/* ZONA CENTRAL DEL CONTENEDOR: CENTRADO ENTRE LA PARTE DE ARRIBA DE LA MEDIA LUNA Y EL LOGO */}
                                             <div className="w-full flex-1 flex flex-col items-center justify-center gap-2.5 my-auto">
                                                 {qrContentMode === 'verify' ? (
-                                                    <div className="flex flex-col items-center text-center gap-1.5 px-2 animate-[fadeIn_350ms_ease-out]">
+                                                    <div className="flex flex-col items-center text-center gap-2.5 px-2 animate-[fadeIn_350ms_ease-out]">
                                                         <p className="text-base font-extrabold tracking-wide text-white">
                                                             {verifyTitle || 'Verificando evento'}
                                                         </p>
                                                         <p className="text-xs font-medium text-white/80">
                                                             {verifySubtitle || 'Comprobando código y disponibilidad...'}
                                                         </p>
+                                                        {(onVerifyContinue || !onNavigate) && (() => {
+                                                            const isBtnHover = previewButtonState === "hover";
+                                                            const btnColor = isBtnHover
+                                                                ? (settings.precarga_button_hover_font_color || settings.global_button_hover_text || '#ffffff')
+                                                                : (settings.precarga_button_font_color || settings.global_button_text || '#ffffff');
+                                                            const btnFontFamily = settings.precarga_button_font_family || settings.global_button_font_family || 'Inter';
+                                                            const btnFontSize = settings.precarga_button_font_size ? `${settings.precarga_button_font_size}px` : '10px';
+                                                            const btnFontWeight = settings.precarga_button_font_weight || 'bold';
+                                                            const btnFontStyle = settings.precarga_button_font_style || 'normal';
+                                                            const btnTextDecoration = settings.precarga_button_text_decoration || 'none';
+                                                            const btnTextAlign = settings.precarga_button_text_align || 'center';
+                                                            const btnStrokeActive = isBtnHover ? settings.precarga_button_hover_stroke_active : settings.precarga_button_stroke_active;
+                                                            const btnStrokeColor = isBtnHover ? settings.precarga_button_hover_stroke_color : settings.precarga_button_stroke_color;
+                                                            const btnStrokeWidth = isBtnHover ? settings.precarga_button_hover_stroke_width : settings.precarga_button_stroke_width;
+                                                            const btnShadowActive = isBtnHover ? settings.precarga_button_hover_shadow_active : settings.precarga_button_shadow_active;
+                                                            const btnShadowColor = isBtnHover ? settings.precarga_button_hover_shadow_color : settings.precarga_button_shadow_color;
+                                                            const btnShadowBlur = isBtnHover ? settings.precarga_button_hover_shadow_blur : settings.precarga_button_shadow_blur;
+                                                            const baseStyles = activeGetButtonStyles(isBtnHover);
+
+                                                            return (
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={(e: React.MouseEvent) => {
+                                                                        e.stopPropagation();
+                                                                        onSelectElement?.('fuentes', 'button');
+                                                                        onVerifyContinue?.();
+                                                                    }}
+                                                                    className="mt-1 w-full max-w-[210px] py-1.5 uppercase tracking-wider shadow-md cursor-pointer transition-all active:scale-95 flex items-center justify-center gap-1.5"
+                                                                    style={{
+                                                                        ...baseStyles,
+                                                                        color: btnColor,
+                                                                        fontFamily: btnFontFamily,
+                                                                        fontSize: btnFontSize,
+                                                                        fontWeight: btnFontWeight as any,
+                                                                        fontStyle: btnFontStyle as any,
+                                                                        textDecoration: btnTextDecoration,
+                                                                        textAlign: btnTextAlign as any,
+                                                                        WebkitTextStroke: btnStrokeActive && btnStrokeColor ? `${btnStrokeWidth || 1}px ${btnStrokeColor}` : undefined,
+                                                                        textShadow: btnShadowActive && btnShadowColor ? `0 0 ${btnShadowBlur || 4}px ${btnShadowColor}` : undefined,
+                                                                    }}
+                                                                >
+                                                                    Continuar
+                                                                </button>
+                                                            );
+                                                        })()}
                                                     </div>
                                                 ) : qrContentMode === 'qr' ? (
                                                 <>
