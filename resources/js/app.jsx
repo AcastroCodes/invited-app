@@ -1,5 +1,10 @@
 import './bootstrap';
 import '../css/app.css';
+import axios from 'axios';
+
+if (typeof window !== 'undefined' && window.location.pathname.startsWith('/invited')) {
+    axios.defaults.baseURL = '/invited';
+}
 
 import React from 'react';
 import { createRoot } from 'react-dom/client';
@@ -63,7 +68,7 @@ function App() {
         <ThemeProvider>
             <AuthProvider>
                 <PartnerProvider>
-                    <BrowserRouter>
+                    <BrowserRouter basename={window.location.pathname.startsWith('/invited') ? '/invited' : ''}>
                         <Routes>
                             <Route path="/" element={<Index />} />
                             <Route path="/login" element={<Login />} />

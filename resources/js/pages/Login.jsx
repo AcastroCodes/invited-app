@@ -22,7 +22,8 @@ const Login = () => {
             // Then attempt login
             const response = await axios.post('/login', { email, password });
             if (response.status === 200 || response.status === 204) {
-                window.location.href = '/dashboard';
+                const basePath = window.location.pathname.startsWith('/invited') ? '/invited' : '';
+                window.location.href = `${basePath}/dashboard`;
             }
         } catch (err) {
             setError(err.response?.data?.message || 'Error al iniciar sesión. Verifica tus credenciales.');

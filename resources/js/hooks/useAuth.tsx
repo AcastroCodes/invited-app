@@ -40,7 +40,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     await axios.post('/login', { email, password });
     const res = await axios.get('/api/user');
     setUser(res.data);
-    window.location.href = '/dashboard';
+    const basePath = window.location.pathname.startsWith('/invited') ? '/invited' : '';
+    window.location.href = `${basePath}/dashboard`;
   };
 
   const register = async (name: string, email: string, password: string, role?: string) => {
@@ -48,13 +49,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     await axios.post('/register', { name, email, password, password_confirmation: password, ...(role && { role }) });
     const res = await axios.get('/api/user');
     setUser(res.data);
-    window.location.href = '/dashboard';
+    const basePath = window.location.pathname.startsWith('/invited') ? '/invited' : '';
+    window.location.href = `${basePath}/dashboard`;
   };
 
   const logout = async () => {
     await axios.post('/logout');
     setUser(null);
-    window.location.href = '/login';
+    const basePath = window.location.pathname.startsWith('/invited') ? '/invited' : '';
+    window.location.href = `${basePath}/login`;
   };
 
   return (

@@ -17,7 +17,8 @@ const Dashboard = () => {
     const handleLogout = async () => {
         try {
             await axios.post('/logout');
-            window.location.href = '/login';
+            const basePath = window.location.pathname.startsWith('/invited') ? '/invited' : '';
+            window.location.href = `${basePath}/login`;
         } catch (error) {
             console.error('Error logging out', error);
         }

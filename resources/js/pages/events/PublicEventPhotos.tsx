@@ -5,12 +5,83 @@ import MobileSimulator from '../../components/events/MobileSimulator';
 
 type ScreenStep = 'precarga' | 'verificar' | 'qr' | 'welcome' | 'gps' | 'registro' | 'camera' | 'share' | 'gallery';
 
+function detectInAppBrowser(): { isInApp: boolean; isIOS: boolean; isAndroid: boolean } {
+    if (typeof navigator === 'undefined') return { isInApp: false, isIOS: false, isAndroid: false };
+    const ua = navigator.userAgent || '';
+    const isIOS = /iPhone|iPad|iPod/i.test(ua);
+    const isAndroid = /Android/i.test(ua);
+    const isKnownInApp = /Instagram|WhatsApp|FBAN|FBAV|FB_IAB|Messenger|musical_ly|BytedanceWebview|TikTok|Line\/|Snapchat/i.test(ua);
+    const isAndroidWebView = isAndroid && /; wv\)/i.test(ua);
+    const isIOSWebView = isIOS && /AppleWebKit/i.test(ua) && !/Safari\//i.test(ua);
+    return { isInApp: isKnownInApp || isAndroidWebView || isIOSWebView, isIOS, isAndroid };
+}
+
+function collectMediaUrls(obj: Record<string, any>, extra: Array<string | undefined | null> = []): string[] {
+    const urls = new Set<string>();
+    const addIfMedia = (val: any) => {
+        if (typeof val !== 'string') return;
+        const v = val.trim();
+        if (!v) return;
+        if (v.startsWith('http') || v.startsWith('/') || v.startsWith('data:image')) {
+            if (/\.(png|jpe?g|webp|gif|svg|mp4|webm|mov|m4v)(\?.*)?$/i.test(v) || v.includes('/AssetsAppC/') || v.includes('/storage/')) {
+                urls.add(v);
+            }
+        }
+    };
+    for (const v of Object.values(obj || {})) addIfMedia(v);
+    for (const v of extra) addIfMedia(v);
+    return Array.from(urls);
+}
+
+function preloadMediaAssets(urls: string[], timeoutMs = 6000): Promise<void> {
+    if (!urls.length) return Promise.resolve();
+    return Promise.race([
+        Promise.all(
+            urls.map(
+                (u) =>
+                    new Promise<void>((resolve) => {
+                        if (/\.(mp4|webm|mov|m4v)(\?.*)?$/i.test(u)) {
+                            const vid = document.createElement('video');
+                            vid.preload = 'auto';
+                            vid.muted = true;
+                            vid.playsInline = true;
+                            vid.oncanplaythrough = () => resolve();
+                            vid.onerror = () => resolve();
+                            vid.src = u;
+                            vid.load();
+                        } else {
+                            const img = new Image();
+                            img.onload = () => resolve();
+                            img.onerror = () => resolve();
+                            img.src = u;
+                        }
+                    })
+            )
+        ).then(() => undefined),
+        new Promise<void>((resolve) => setTimeout(resolve, timeoutMs)),
+    ]);
+}
+
 function normalizeSettingsUrls(raw: Record<string, any>): Record<string, any> {
     const out: Record<string, any> = {};
     const origin = window.location.origin;
+    const isInvited = window.location.pathname.startsWith('/invited');
+    const basePath = isInvited ? '/invited' : '';
     for (const [k, v] of Object.entries(raw || {})) {
-        if (typeof v === 'string' && /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?/i.test(v)) {
-            out[k] = v.replace(/^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?/i, origin);
+        if (typeof v === 'string') {
+            let val = v;
+            if (/^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?/i.test(val)) {
+                val = val.replace(/^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?/i, `${origin}${basePath}`);
+            } else if (
+                isInvited &&
+                (val.startsWith('/storage/') ||
+                    val.startsWith('/AssetsAppC/') ||
+                    val === '/dinvited.png' ||
+                    val === '/party_camera_blur.jpg')
+            ) {
+                val = `/invited${val}`;
+            }
+            out[k] = val;
         } else {
             out[k] = v;
         }
@@ -20,7 +91,16 @@ function normalizeSettingsUrls(raw: Record<string, any>): Record<string, any> {
 
 export default function PublicEventPhotos() {
     const { id } = useParams<{ id: string }>();
+    const [inAppInfo] = useState(() => detectInAppBrowser());
+    const [linkCopied, setLinkCopied] = useState(false);
     const [booting, setBooting] = useState(true);
+    const [authSession, setAuthSession] = useState<{
+        authenticated: boolean;
+        mode: 'none' | 'guest' | 'google';
+        name?: string;
+        email?: string;
+        has_passkey?: boolean;
+    }>({ authenticated: false, mode: 'none', has_passkey: false });
     const [bootingFadingOut, setBootingFadingOut] = useState(false);
     const [viewportHeight, setViewportHeight] = useState<number | null>(null);
     const [viewportTop, setViewportTop] = useState<number>(0);
@@ -93,11 +173,13 @@ export default function PublicEventPhotos() {
     }, [step, eventData?.id, settings.register_enabled]);
 
     useEffect(() => {
+        if (inAppInfo.isInApp) return;
         let mounted = true;
         setStep('precarga');
 
         if (!id) {
-            fetch('/api/public/app-movil-config')
+            const apiBase = window.location.pathname.startsWith('/invited') ? '/invited/api' : '/api';
+            fetch(`${apiBase}/public/app-movil-config`)
                 .then((res) => {
                     if (!res.ok) throw new Error('No se pudo cargar la configuración de la App Móvil');
                     return res.json();
@@ -160,7 +242,8 @@ export default function PublicEventPhotos() {
             };
         }
 
-        fetch(`/api/public/events/${id}/photos-config`)
+        const apiBase = window.location.pathname.startsWith('/invited') ? '/invited/api' : '/api';
+        fetch(`${apiBase}/public/events/${id}/photos-config`)
             .then((res) => {
                 if (!res.ok) throw new Error('No se pudo cargar la configuración del evento');
                 return res.json();
@@ -281,13 +364,119 @@ export default function PublicEventPhotos() {
         if (action) action();
     };
 
+    const apiBase = typeof window !== 'undefined' && window.location.pathname.startsWith('/invited') ? '/invited/api' : '/api';
+
+    useEffect(() => {
+        const storedToken = localStorage.getItem('invited_device_token') || '';
+        fetch(`${apiBase}/public/auth/session${storedToken ? `?device_token=${encodeURIComponent(storedToken)}` : ''}`, {
+            credentials: 'include',
+        })
+            .then((r) => (r.ok ? r.json() : null))
+            .then((data) => {
+                if (data) {
+                    if (data.device_token) {
+                        localStorage.setItem('invited_device_token', data.device_token);
+                    }
+                    setAuthSession({
+                        authenticated: Boolean(data.authenticated),
+                        mode: data.mode || 'none',
+                        name: data.name,
+                        email: data.email,
+                        has_passkey: Boolean(data.has_passkey),
+                    });
+                }
+            })
+            .catch(() => {});
+    }, [apiBase]);
+
+    const handleAuthGuest = async () => {
+        try {
+            const storedToken = localStorage.getItem('invited_device_token') || undefined;
+            const res = await fetch(`${apiBase}/public/auth/guest`, {
+                method: 'POST',
+                credentials: 'include',
+                headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+                body: JSON.stringify({ event_id: eventData?.id, device_token: storedToken }),
+            });
+            const data = await res.json();
+            if (data?.device_token) {
+                localStorage.setItem('invited_device_token', data.device_token);
+            }
+            setAuthSession((prev) => ({
+                ...prev,
+                authenticated: true,
+                mode: 'guest',
+                name: data?.name || 'Invitado',
+            }));
+            transitionToStep('camera');
+        } catch {
+            transitionToStep('camera');
+        }
+    };
+
+    const handleAuthContinue = () => {
+        transitionToStep('camera');
+    };
+
+    const handleAuthSwitchUser = () => {
+        setAuthSession((prev) => ({
+            authenticated: false,
+            mode: 'none',
+            has_passkey: prev.has_passkey,
+        }));
+    };
+
+    const handleAuthGoogle = () => {
+        alert('Google OAuth se habilitará al configurar GOOGLE_CLIENT_ID en .env. Por ahora puedes probar "Entrar como invitado".');
+    };
+
+    const handleAuthPasskey = async () => {
+        if (!window.PublicKeyCredential) {
+            alert('Tu navegador no soporta Huella / Face ID (WebAuthn).');
+            return;
+        }
+        try {
+            const chRes = await fetch(`${apiBase}/public/auth/passkey/challenge`, { method: 'POST', credentials: 'include' });
+            const { challenge } = await chRes.json();
+            const cred: any = await navigator.credentials.get({
+                publicKey: {
+                    challenge: Uint8Array.from(atob(challenge.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0)),
+                    userVerification: 'preferred',
+                },
+            });
+            if (cred?.id) {
+                const vRes = await fetch(`${apiBase}/public/auth/passkey/verify`, {
+                    method: 'POST',
+                    credentials: 'include',
+                    headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+                    body: JSON.stringify({ credential_id: cred.id }),
+                });
+                const vData = await vRes.json();
+                if (vData?.ok) {
+                    if (vData.device_token) localStorage.setItem('invited_device_token', vData.device_token);
+                    setAuthSession({
+                        authenticated: true,
+                        mode: vData.mode || 'guest',
+                        name: vData.name,
+                        email: vData.email,
+                        has_passkey: true,
+                    });
+                    transitionToStep('camera');
+                }
+            }
+        } catch {
+            alert('No se pudo verificar la huella o Face ID.');
+        }
+    };
+
     const handleQrScanned = async (code: string) => {
         ensureFullScreen();
         setVerifyTitle('Verificando evento');
         setVerifySubtitle(`Comprobando código ${code}...`);
         setStep('verificar');
         try {
-            const res = await fetch(`/api/public/events/${encodeURIComponent(code)}/photos-config`);
+            const apiBase = window.location.pathname.startsWith('/invited') ? '/invited/api' : '/api';
+            const res = await fetch(`${apiBase}/public/events/${encodeURIComponent(code)}/photos-config`);
             if (!res.ok) {
                 setVerifyTitle('Evento no encontrado');
                 setVerifySubtitle(`El código ${code} no existe o fue eliminado`);
@@ -303,9 +492,10 @@ export default function PublicEventPhotos() {
                 return;
             }
             if (ev?.event_date) {
-                const evDate = new Date(ev.event_date);
-                const today = new Date(new Date().toDateString());
-                if (!Number.isNaN(evDate.getTime()) && evDate < today) {
+                const evYmd = String(ev.event_date).slice(0, 10);
+                const now = new Date();
+                const todayYmd = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+                if (/^\d{4}-\d{2}-\d{2}$/.test(evYmd) && evYmd < todayYmd) {
                     setVerifyTitle('Evento caducado');
                     setVerifySubtitle('La fecha de este evento ya finalizó');
                     scheduleVerifyAction(() => setStep('qr'), 2500);
@@ -316,32 +506,10 @@ export default function PublicEventPhotos() {
             const loadedEventSettings = normalizeSettingsUrls(json.settings || {});
             setSettings(loadedEventSettings);
 
-            // 4. Volver a precarga para cargar recursos de la interfaz del evento
+            // 4. Volver a carga para descargar todos los recursos de la interfaz del evento
             setStep('precarga');
-            const eventUrls = [
-                loadedEventSettings.screen_image_url,
-                loadedEventSettings.global_bg_image,
-                loadedEventSettings.event_logo_url,
-                loadedEventSettings.partner_logo_url,
-                ev?.logo_url,
-            ].filter((u): u is string => typeof u === 'string' && u.length > 0);
-
-            if (eventUrls.length > 0) {
-                await Promise.race([
-                    Promise.all(
-                        eventUrls.map(
-                            (u) =>
-                                new Promise<void>((resolve) => {
-                                    const img = new Image();
-                                    img.onload = () => resolve();
-                                    img.onerror = () => resolve();
-                                    img.src = u;
-                                })
-                        )
-                    ),
-                    new Promise<void>((resolve) => setTimeout(resolve, 2500)),
-                ]);
-            }
+            const eventUrls = collectMediaUrls(loadedEventSettings, [ev?.logo_url]);
+            await preloadMediaAssets(eventUrls, 7000);
 
             // 5. Pasar a GPS (si está habilitado) o directo a Bienvenida
             setTimeout(() => {
@@ -360,9 +528,11 @@ export default function PublicEventPhotos() {
 
     return (
         <div
-            onClick={ensureFullScreen}
+            onClick={() => {
+                if (!isFullScreen && step === 'qr') ensureFullScreen();
+            }}
             onTouchStart={() => {
-                if (step === 'qr') ensureFullScreen();
+                if (!isFullScreen && step === 'qr') ensureFullScreen();
             }}
             className="fixed inset-x-0 w-full overflow-hidden bg-black"
             style={{
@@ -377,10 +547,51 @@ export default function PublicEventPhotos() {
                     }`}
                 >
                     <div className="h-8" />
-                    <div className="flex flex-col items-center text-center gap-1.5">
-                        <p className="text-lg font-extrabold tracking-wide text-white">Cargando</p>
-                        <p className="text-xs font-medium text-white/75">Por favor espere...</p>
-                    </div>
+                    {inAppInfo.isInApp ? (
+                        <div className="w-full max-w-xs rounded-2xl bg-white/10 border border-white/20 backdrop-blur-md p-5 flex flex-col items-center text-center gap-3">
+                            <p className="text-base font-extrabold text-white">Abre en tu navegador</p>
+                            <p className="text-xs text-white/80 leading-relaxed">
+                                {inAppInfo.isIOS
+                                    ? 'Para usar la cámara y guardar tu sesión, toca el menú (⋯ o Compartir) y elige "Abrir en Safari".'
+                                    : 'Para usar la cámara y guardar tu sesión, abre este enlace en Google Chrome.'}
+                            </p>
+                            {!inAppInfo.isIOS && (
+                                <a
+                                    href={`intent://${window.location.href.replace(/^https?:\/\//i, '')}#Intent;scheme=https;package=com.android.chrome;S.browser_fallback_url=${encodeURIComponent(window.location.href)};end`}
+                                    className="w-full py-2.5 px-4 rounded-xl bg-white text-black text-xs font-extrabold tracking-wide shadow-md active:scale-95 transition"
+                                >
+                                    Abrir en Chrome
+                                </a>
+                            )}
+                            <button
+                                type="button"
+                                onClick={(e) => {
+                                    e.stopPropagation();
+                                    const url = window.location.href;
+                                    if (navigator.clipboard?.writeText) {
+                                        navigator.clipboard.writeText(url).catch(() => {});
+                                    } else {
+                                        const ta = document.createElement('textarea');
+                                        ta.value = url;
+                                        document.body.appendChild(ta);
+                                        ta.select();
+                                        document.execCommand('copy');
+                                        document.body.removeChild(ta);
+                                    }
+                                    setLinkCopied(true);
+                                    setTimeout(() => setLinkCopied(false), 2500);
+                                }}
+                                className="w-full py-2 px-4 rounded-xl bg-white/15 hover:bg-white/25 text-white text-xs font-bold border border-white/20 transition cursor-pointer"
+                            >
+                                {linkCopied ? '¡Enlace copiado!' : 'Copiar enlace'}
+                            </button>
+                        </div>
+                    ) : (
+                        <div className="flex flex-col items-center text-center gap-1.5">
+                            <p className="text-lg font-extrabold tracking-wide text-white">Cargando</p>
+                            <p className="text-xs font-medium text-white/75">Por favor espere...</p>
+                        </div>
+                    )}
                     {(() => {
                         const poweredPos =
                             settings.partner_logo_qr_precarga_powered_by_position ||
@@ -464,6 +675,12 @@ export default function PublicEventPhotos() {
                     data={{ settings }}
                     event={{ ...eventData, title: settings.welcome_title || eventData?.name || eventData?.title }}
                     previewView={step}
+                    authSession={authSession}
+                    onAuthGuest={handleAuthGuest}
+                    onAuthGoogle={handleAuthGoogle}
+                    onAuthPasskey={handleAuthPasskey}
+                    onAuthContinue={handleAuthContinue}
+                    onAuthSwitchUser={handleAuthSwitchUser}
                     onVerifyContinue={handleVerifyContinue}
                     onNavigate={(nextView) => {
                         if (nextView === 'welcome_next') {

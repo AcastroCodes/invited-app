@@ -25,9 +25,7 @@ export default defineConfig(({ mode }) => {
             https: true,
             cors: true,
             strictPort: false,
-            hmr: {
-                host: 'localhost',
-            },
+            hmr: true,
             headers: {
                 'Cross-Origin-Opener-Policy': 'same-origin',
                 'Cross-Origin-Embedder-Policy': 'require-corp',

@@ -47,6 +47,18 @@ interface MobileSimulatorProps {
     verifyTitle?: string;
     verifySubtitle?: string;
     onVerifyContinue?: () => void;
+    authSession?: {
+        authenticated: boolean;
+        mode: 'none' | 'guest' | 'google';
+        name?: string;
+        email?: string;
+        has_passkey?: boolean;
+    };
+    onAuthGuest?: () => void;
+    onAuthGoogle?: () => void;
+    onAuthPasskey?: () => void;
+    onAuthContinue?: () => void;
+    onAuthSwitchUser?: () => void;
 }
 
 export default function MobileSimulator({
@@ -63,8 +75,32 @@ export default function MobileSimulator({
     verifyTitle,
     verifySubtitle,
     onVerifyContinue,
+    authSession,
+    onAuthGuest,
+    onAuthGoogle,
+    onAuthPasskey,
+    onAuthContinue,
+    onAuthSwitchUser,
 }: MobileSimulatorProps) {
-    const settings = data?.settings || {};
+    const isInvitedSubpath = typeof window !== 'undefined' && window.location.pathname.startsWith('/invited');
+    const resolveSubpathUrl = (val: any) => {
+        if (!isInvitedSubpath || typeof val !== 'string') return val;
+        if (val.startsWith('/') && !val.startsWith('/invited/') && !val.startsWith('//')) {
+            return `/invited${val}`;
+        }
+        return val;
+    };
+    const rawSettings = data?.settings || {};
+    const settings = React.useMemo(() => {
+        if (!isInvitedSubpath) return rawSettings;
+        const out: any = { ...rawSettings };
+        for (const k of Object.keys(out)) {
+            if (typeof out[k] === 'string' && out[k].startsWith('/') && !out[k].startsWith('/invited/') && !out[k].startsWith('//')) {
+                out[k] = `/invited${out[k]}`;
+            }
+        }
+        return out;
+    }, [rawSettings, isInvitedSubpath]);
     const [previewCodeInput, setPreviewCodeInput] = React.useState("");
     React.useEffect(() => {
         if (event?.code) {
@@ -579,8 +615,8 @@ export default function MobileSimulator({
 
     const activeEventLogoUrl = settings.event_logo_url || eventLogoUrl;
     const activePartnerLogoUrl = settings.partner_logo_source === 'program'
-        ? (settings.project_logo_precarga_url || "/dinvited.png")
-        : (settings.partner_logo_url || partnerLogoUrl || settings.partner_logo_precarga_url || settings.project_logo_precarga_url || settings.event_icon_url || "/dinvited.png");
+        ? (settings.project_logo_precarga_url || resolveSubpathUrl("/dinvited.png"))
+        : (settings.partner_logo_url || partnerLogoUrl || settings.partner_logo_precarga_url || settings.project_logo_precarga_url || settings.event_icon_url || resolveSubpathUrl("/dinvited.png"));
 
     const getLogoConfig = (type: 'event' | 'partner', view: string) => {
         const isEvent = type === 'event';
@@ -1038,7 +1074,7 @@ export default function MobileSimulator({
                                     marginRight: `${mRight}${mRightUnit}`,
                                 };
 
-                                const displayLogo = settings.project_logo_precarga_url || "/dinvited.png";
+                                const displayLogo = settings.project_logo_precarga_url || resolveSubpathUrl("/dinvited.png");
 
                                 return (
                                     <div className={`flex ${flexDirClass} items-center justify-center gap-1.5 mb-2 shrink-0 z-20`}>
@@ -1465,7 +1501,11 @@ export default function MobileSimulator({
                                                 fontWeight: (settings.welcome_title_font_weight || settings.global_title_font_weight) as any || "bold",
                                             }}
                                         >
-                                            {settings.registro_title || "Registro de Asistente"}
+                                            {authSession?.mode === 'google'
+                                                ? 'Sesión activa'
+                                                : authSession?.mode === 'guest'
+                                                ? '¿Cómo quieres continuar?'
+                                                : (settings.registro_title || '¿Cómo quieres identificarte?')}
                                         </h1>
 
                                         {/* TEXTO DE CONTENIDO */}
@@ -1476,44 +1516,72 @@ export default function MobileSimulator({
                                                 fontFamily: settings.welcome_subtitle_font_family || settings.global_text_font_family || "Inter",
                                             }}
                                         >
-                                            {settings.registro_subtitle || "Ingresa tus datos para continuar"}
+                                            {authSession?.mode === 'google'
+                                                ? (authSession.email || authSession.name || 'Cuenta de Google conectada')
+                                                : authSession?.mode === 'guest'
+                                                ? 'Vincula tu cuenta Google para no perder tus fotos o sigue como invitado'
+                                                : (settings.registro_subtitle || 'Elige cómo acceder a las fotos del evento')}
                                         </p>
 
-                                        {/* Formulario simulado */}
-                                        <div className="w-full space-y-1.5 mb-3 text-left">
-                                            {(settings.registro_require_name ?? true) && (
-                                                <input
-                                                    type="text"
-                                                    readOnly
-                                                    placeholder="Nombre y Apellidos *"
-                                                    className="w-full px-2.5 py-1.5 text-[11px] rounded-lg bg-black/30 border border-white/20 text-white placeholder-white/50 pointer-events-none"
-                                                />
-                                            )}
-                                            {(settings.registro_require_email ?? false) && (
-                                                <input
-                                                    type="email"
-                                                    readOnly
-                                                    placeholder="Correo electrónico *"
-                                                    className="w-full px-2.5 py-1.5 text-[11px] rounded-lg bg-black/30 border border-white/20 text-white placeholder-white/50 pointer-events-none"
-                                                />
-                                            )}
-                                            {(settings.registro_require_phone ?? false) && (
-                                                <input
-                                                    type="tel"
-                                                    readOnly
-                                                    placeholder="Teléfono / WhatsApp *"
-                                                    className="w-full px-2.5 py-1.5 text-[11px] rounded-lg bg-black/30 border border-white/20 text-white placeholder-white/50 pointer-events-none"
-                                                />
+                                        {/* Botones de Autenticación */}
+                                        <div className="w-full space-y-2 mb-2">
+                                            {authSession?.mode === 'google' ? (
+                                                <>
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => onAuthContinue?.()}
+                                                        className="w-full py-2.5 px-3 rounded-xl text-[11px] font-black uppercase tracking-wider shadow-lg flex items-center justify-center gap-2 cursor-pointer transition-all active:scale-95"
+                                                        style={activeGetButtonStyles()}
+                                                    >
+                                                        Continuar como {authSession.name || 'Usuario'}
+                                                    </button>
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => onAuthSwitchUser?.()}
+                                                        className="w-full py-2 px-3 rounded-xl text-[11px] font-bold bg-white/15 hover:bg-white/25 text-white border border-white/25 cursor-pointer transition-all active:scale-95"
+                                                    >
+                                                        Entrar con otro usuario
+                                                    </button>
+                                                </>
+                                            ) : (
+                                                <>
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => onAuthGoogle?.()}
+                                                        className="w-full py-2.5 px-3 rounded-xl text-[11px] font-black tracking-wide shadow-lg flex items-center justify-center gap-2 cursor-pointer transition-all active:scale-95"
+                                                        style={activeGetButtonStyles()}
+                                                    >
+                                                        Autentificarse con Google
+                                                    </button>
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => (authSession?.mode === 'guest' ? onAuthContinue?.() : onAuthGuest?.())}
+                                                        className="w-full py-2 px-3 rounded-xl text-[11px] font-bold bg-white/15 hover:bg-white/25 text-white border border-white/25 cursor-pointer transition-all active:scale-95"
+                                                    >
+                                                        {authSession?.mode === 'guest' ? 'Seguir como invitado' : 'Entrar como invitado'}
+                                                    </button>
+                                                    {authSession?.has_passkey && (
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => onAuthPasskey?.()}
+                                                            className="w-full py-2 px-3 rounded-xl text-[11px] font-bold bg-emerald-500/25 hover:bg-emerald-500/35 text-white border border-emerald-300/30 flex items-center justify-center gap-1.5 cursor-pointer transition-all active:scale-95"
+                                                        >
+                                                            <Fingerprint size={14} />
+                                                            <span>Entrar con Huella / Face ID</span>
+                                                        </button>
+                                                    )}
+                                                </>
                                             )}
                                         </div>
 
-                                        {/* Botón Registrar */}
+                                        {/* Botón Regresar → Escáner QR */}
                                         <button
                                             type="button"
-                                            className="w-4/5 py-2.5 rounded-xl text-[11px] font-black uppercase tracking-widest shadow-lg flex items-center justify-center gap-2 cursor-pointer transition-all active:scale-95"
-                                            style={activeGetButtonStyles()}
+                                            onClick={() => onNavigate?.('qr')}
+                                            className="mt-1 inline-flex items-center gap-1 text-[10px] font-bold text-white/75 hover:text-white cursor-pointer transition"
                                         >
-                                            Registrarme
+                                            <ArrowLeft size={12} />
+                                            <span>Regresar a Escáner QR</span>
                                         </button>
                                     </div>
                                 </div>
@@ -1563,7 +1631,7 @@ export default function MobileSimulator({
                         marginRight: `${mRight}${mRightUnit}`,
                     };
 
-                    const displayLogo = settings.project_logo_precarga_url || "/dinvited.png";
+                    const displayLogo = settings.project_logo_precarga_url || resolveSubpathUrl("/dinvited.png");
 
                     return (
                         <div className="absolute inset-0 z-[2] flex flex-col justify-between overflow-hidden bg-transparent">
@@ -1579,7 +1647,7 @@ export default function MobileSimulator({
                                     />
                                 ) : (
                                     <img
-                                        src="/party_camera_blur.jpg"
+                                        src={resolveSubpathUrl("/party_camera_blur.jpg")}
                                         alt="Vista previa de cámara en vivo"
                                         className={`w-full h-full object-cover blur-[1.5px] scale-105 transition-opacity duration-500 ease-in-out ${qrCameraHidden ? 'opacity-0' : 'opacity-90'}`}
                                     />
@@ -2348,6 +2416,10 @@ export default function MobileSimulator({
                         {/* Top Controls: Botón de regresar (cambia a la izquierda si el logo del evento está arriba a la derecha) */}
                         <div className={`w-full flex ${eventCfg.show && eventCfg.style.top !== undefined && eventCfg.style.right !== undefined ? 'justify-start' : 'justify-end'} pt-2 px-2 z-30`}>
                             <div
+                                onClick={(e) => {
+                                    e.stopPropagation();
+                                    onNavigate?.('registro');
+                                }}
                                 className="w-7 h-7 flex items-center justify-center backdrop-blur-md border border-white/15 shadow-lg cursor-pointer active:scale-95 transition-transform"
                                 style={{
                                     ...getContainerStyles(),
@@ -2471,6 +2543,10 @@ export default function MobileSimulator({
 
                             {/* Floating Shutter Button in the Scoop (Center) */}
                             <div
+                                onClick={(e) => {
+                                    e.stopPropagation();
+                                    onNavigate?.('share');
+                                }}
                                 className="absolute left-1/2 -translate-x-1/2 z-50 flex flex-col items-center select-none"
                                 style={{ top: "3px" }}
                             >
@@ -2511,7 +2587,13 @@ export default function MobileSimulator({
                                 {/* Actions Row: 7 columns matching the reference spacing */}
                                 <div className="grid grid-cols-7 items-center w-full">
                                     {/* 1. Galería */}
-                                    <div className={`flex ${barBtnTextPos === 'top' ? 'flex-col-reverse' : 'flex-col'} items-center justify-center cursor-pointer transition-transform active:scale-95 select-none`}>
+                                    <div
+                                        onClick={(e) => {
+                                            e.stopPropagation();
+                                            onNavigate?.('gallery');
+                                        }}
+                                        className={`flex ${barBtnTextPos === 'top' ? 'flex-col-reverse' : 'flex-col'} items-center justify-center cursor-pointer transition-transform active:scale-95 select-none`}
+                                    >
                                         <div className="w-7 h-7 flex items-center justify-center" style={barBtnStyle}>
                                             <ImageIcon size={20} style={barBtnIconStyle} strokeWidth={1.8} />
                                         </div>

@@ -63,6 +63,16 @@ Route::get('/public/events/{id}/photos-config', function ($id) {
     ]);
 });
 
+// Autenticación pública móvil (Invitado, Google, Passkeys / Huella)
+Route::prefix('/public/auth')->group(function () {
+    Route::get('/session', [\App\Http\Controllers\Api\PublicPhotoAuthController::class, 'session']);
+    Route::post('/guest', [\App\Http\Controllers\Api\PublicPhotoAuthController::class, 'guest']);
+    Route::post('/google', [\App\Http\Controllers\Api\PublicPhotoAuthController::class, 'google']);
+    Route::post('/passkey/challenge', [\App\Http\Controllers\Api\PublicPhotoAuthController::class, 'passkeyChallenge']);
+    Route::post('/passkey/register', [\App\Http\Controllers\Api\PublicPhotoAuthController::class, 'passkeyRegister']);
+    Route::post('/passkey/verify', [\App\Http\Controllers\Api\PublicPhotoAuthController::class, 'passkeyVerify']);
+});
+
     Route::apiResource('partners', PartnerController::class);
     Route::apiResource('users', UserController::class);
     Route::apiResource('events', EventController::class);
@@ -135,4 +145,14 @@ Route::get('/public/events/{id}/photos-config', function ($id) {
         'app_settings' => $appSettings,
         'settings' => array_merge($appSettings, $eventSettings),
     ]);
+});
+
+// Autenticación pública móvil (Invitado, Google, Passkeys / Huella)
+Route::prefix('/public/auth')->group(function () {
+    Route::get('/session', [\App\Http\Controllers\Api\PublicPhotoAuthController::class, 'session']);
+    Route::post('/guest', [\App\Http\Controllers\Api\PublicPhotoAuthController::class, 'guest']);
+    Route::post('/google', [\App\Http\Controllers\Api\PublicPhotoAuthController::class, 'google']);
+    Route::post('/passkey/challenge', [\App\Http\Controllers\Api\PublicPhotoAuthController::class, 'passkeyChallenge']);
+    Route::post('/passkey/register', [\App\Http\Controllers\Api\PublicPhotoAuthController::class, 'passkeyRegister']);
+    Route::post('/passkey/verify', [\App\Http\Controllers\Api\PublicPhotoAuthController::class, 'passkeyVerify']);
 });

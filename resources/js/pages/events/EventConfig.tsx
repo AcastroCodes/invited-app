@@ -520,7 +520,8 @@ export default function EventConfig() {
                   ? `/photos/${event.code || event.id}`
                   : `/e/${event.id}/display`;
 
-              const fullUrl = `${window.location.origin}${targetPath}`;
+              const basePath = window.location.pathname.startsWith('/invited') ? '/invited' : '';
+              const fullUrl = `${window.location.origin}${basePath}${targetPath}`;
               const qrApiUrl = `https://api.qrserver.com/v1/create-qr-code/?size=250x250&data=${encodeURIComponent(fullUrl)}`;
 
               const qrTitle =
