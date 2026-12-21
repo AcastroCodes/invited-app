@@ -118,6 +118,43 @@ export default function MobileSimulator({
     const [qrScannerBoxVisible, setQrScannerBoxVisible] = React.useState(true);
     const [qrContentMode, setQrContentMode] = React.useState<'qr' | 'verify' | 'none'>('qr');
     const [poweredLogoLoaded, setPoweredLogoLoaded] = React.useState(false);
+    const [cameraFlashOn, setCameraFlashOn] = React.useState(false);
+    const [cameraFacingMode, setCameraFacingMode] = React.useState<'environment' | 'user'>('environment');
+    const [cameraZoom, setCameraZoom] = React.useState<number>(1);
+    const [showZoomMenu, setShowZoomMenu] = React.useState(false);
+
+    React.useEffect(() => {
+        if (!onNavigate) return;
+        const handleVisibility = async () => {
+            if (document.hidden) {
+                [cameraVideoRef.current, qrVideoRef.current].forEach((vid) => {
+                    const s = vid?.srcObject as MediaStream | null;
+                    if (s) {
+                        s.getTracks().forEach((t) => t.stop());
+                        if (vid) vid.srcObject = null;
+                    }
+                });
+            } else if (previewView === 'camera' && cameraVideoRef.current && !cameraVideoRef.current.srcObject) {
+                try {
+                    const s = await navigator.mediaDevices?.getUserMedia({ video: { facingMode: cameraFacingMode }, audio: false });
+                    if (s && cameraVideoRef.current) {
+                        cameraVideoRef.current.srcObject = s;
+                        cameraVideoRef.current.play().catch(() => {});
+                    }
+                } catch {}
+            } else if (previewView === 'qr' && qrVideoRef.current && !qrVideoRef.current.srcObject) {
+                try {
+                    const s = await navigator.mediaDevices?.getUserMedia({ video: { facingMode: 'environment' }, audio: false });
+                    if (s && qrVideoRef.current) {
+                        qrVideoRef.current.srcObject = s;
+                        qrVideoRef.current.play().catch(() => {});
+                    }
+                } catch {}
+            }
+        };
+        document.addEventListener('visibilitychange', handleVisibility);
+        return () => document.removeEventListener('visibilitychange', handleVisibility);
+    }, [onNavigate, previewView, cameraFacingMode]);
     React.useEffect(() => {
         setPoweredLogoLoaded(false);
     }, [settings.project_logo_precarga_url]);
@@ -230,8 +267,15 @@ export default function MobileSimulator({
         };
     }, [previewView]);
     const [sharePhotoOverride, setSharePhotoOverride] = React.useState<{ user: string; time: string; likes: number; img: string; grad: string } | null>(null);
+    const [sharePhotoScale, setSharePhotoScale] = React.useState(1);
+    const pinchStartDistRef = React.useRef<number | null>(null);
+    const pinchStartScaleRef = React.useRef<number>(1);
+
     React.useEffect(() => {
-        setSharePhotoOverride(null);
+        if (previewView !== 'share') {
+            setSharePhotoOverride(null);
+            setSharePhotoScale(1);
+        }
     }, [previewView]);
 
     const isLandscape = previewOrientation === "horizontal";
@@ -2190,7 +2234,7 @@ export default function MobileSimulator({
                 })()}
 
                 {/* ===== VISTA CÁMARA ===== */}
-                {previewView === "camera" && (() => {
+                {(previewView === "camera" || (previewView === "share" && !!onNavigate)) && (() => {
                     const eventCfg = getLogoConfig('event', 'camera');
                     const partnerCfg = getLogoConfig('partner', 'camera');
 
@@ -2374,6 +2418,10 @@ export default function MobileSimulator({
                                 autoPlay
                                 playsInline
                                 muted
+                                style={{
+                                    transform: cameraZoom > 1 ? `scale(${cameraZoom})` : undefined,
+                                    transition: 'transform 200ms ease-out',
+                                }}
                                 className="absolute inset-0 w-full h-full object-cover z-0"
                             />
                         )}
@@ -2543,8 +2591,49 @@ export default function MobileSimulator({
 
                             {/* Floating Shutter Button in the Scoop (Center) */}
                             <div
-                                onClick={(e) => {
+                                onClick={async (e) => {
                                     e.stopPropagation();
+                                    let capturedUrl: string | null = null;
+                                    try {
+                                        const vid = cameraVideoRef.current;
+                                        const stream = vid?.srcObject as MediaStream | null;
+                                        const track = stream?.getVideoTracks?.()[0];
+                                        if (track && typeof (window as any).ImageCapture === 'function') {
+                                            try {
+                                                const ic = new (window as any).ImageCapture(track);
+                                                const blob: Blob = await ic.takePhoto();
+                                                capturedUrl = await new Promise<string>((resolve) => {
+                                                    const reader = new FileReader();
+                                                    reader.onloadend = () => resolve(String(reader.result || ''));
+                                                    reader.readAsDataURL(blob);
+                                                });
+                                            } catch {}
+                                        }
+                                        if (!capturedUrl && vid && vid.videoWidth > 0 && vid.videoHeight > 0) {
+                                            const canvas = document.createElement('canvas');
+                                            canvas.width = vid.videoWidth;
+                                            canvas.height = vid.videoHeight;
+                                            const ctx = canvas.getContext('2d');
+                                            if (ctx) {
+                                                if (cameraFacingMode === 'user') {
+                                                    ctx.translate(canvas.width, 0);
+                                                    ctx.scale(-1, 1);
+                                                }
+                                                ctx.drawImage(vid, 0, 0, canvas.width, canvas.height);
+                                                capturedUrl = canvas.toDataURL('image/jpeg', 0.95);
+                                            }
+                                        }
+                                        if (capturedUrl) {
+                                            setSharePhotoOverride({
+                                                user: authSession?.name || 'Tú',
+                                                time: 'Ahora',
+                                                likes: 0,
+                                                img: capturedUrl,
+                                                grad: 'from-indigo-500 to-purple-600',
+                                                isNewCapture: true,
+                                            } as any);
+                                        }
+                                    } catch {}
                                     onNavigate?.('share');
                                 }}
                                 className="absolute left-1/2 -translate-x-1/2 z-50 flex flex-col items-center select-none"
@@ -2605,7 +2694,26 @@ export default function MobileSimulator({
                                     </div>
 
                                     {/* 2. Cambio de cámara (SwitchCamera) */}
-                                    <div className={`flex ${barBtnTextPos === 'top' ? 'flex-col-reverse' : 'flex-col'} items-center justify-center cursor-pointer transition-transform active:scale-95 select-none translate-x-2`}>
+                                    <div
+                                        onClick={async (e) => {
+                                            e.stopPropagation();
+                                            const nextFacing = cameraFacingMode === 'environment' ? 'user' : 'environment';
+                                            setCameraFacingMode(nextFacing);
+                                            try {
+                                                const stream = cameraVideoRef.current?.srcObject as MediaStream | null;
+                                                stream?.getTracks().forEach((t) => t.stop());
+                                                if (navigator.mediaDevices?.getUserMedia && cameraVideoRef.current) {
+                                                    const newStream = await navigator.mediaDevices.getUserMedia({
+                                                        video: { facingMode: nextFacing },
+                                                        audio: false,
+                                                    });
+                                                    cameraVideoRef.current.srcObject = newStream;
+                                                    cameraVideoRef.current.play().catch(() => {});
+                                                }
+                                            } catch {}
+                                        }}
+                                        className={`flex ${barBtnTextPos === 'top' ? 'flex-col-reverse' : 'flex-col'} items-center justify-center cursor-pointer transition-transform active:scale-95 select-none translate-x-2`}
+                                    >
                                         <div className="w-7 h-7 flex items-center justify-center" style={barBtnStyle}>
                                             <SwitchCamera size={20} style={barBtnIconStyle} strokeWidth={1.8} />
                                         </div>
@@ -2626,9 +2734,27 @@ export default function MobileSimulator({
                                     <div className="pointer-events-none" />
 
                                     {/* 6. Flash */}
-                                    <div className={`flex ${barBtnTextPos === 'top' ? 'flex-col-reverse' : 'flex-col'} items-center justify-center cursor-pointer transition-transform active:scale-95 select-none -translate-x-2`}>
+                                    <div
+                                        onClick={(e) => {
+                                            e.stopPropagation();
+                                            const next = !cameraFlashOn;
+                                            setCameraFlashOn(next);
+                                            try {
+                                                const stream = cameraVideoRef.current?.srcObject as MediaStream | null;
+                                                const track = stream?.getVideoTracks?.()[0];
+                                                if (track && typeof track.applyConstraints === 'function') {
+                                                    track.applyConstraints({ advanced: [{ torch: next } as any] }).catch(() => {});
+                                                }
+                                            } catch {}
+                                        }}
+                                        className={`flex ${barBtnTextPos === 'top' ? 'flex-col-reverse' : 'flex-col'} items-center justify-center cursor-pointer transition-transform active:scale-95 select-none -translate-x-2`}
+                                    >
                                         <div className="w-7 h-7 flex items-center justify-center" style={barBtnStyle}>
-                                            <Zap size={20} style={barBtnIconStyle} strokeWidth={1.8} />
+                                            {cameraFlashOn ? (
+                                                <Zap size={20} style={{ ...barBtnIconStyle, color: '#facc15' }} strokeWidth={2} />
+                                            ) : (
+                                                <ZapOff size={20} style={barBtnIconStyle} strokeWidth={1.8} />
+                                            )}
                                         </div>
                                         {barBtnShowText && (
                                             <span className={`text-[7.5px] font-bold tracking-tight ${barBtnTextPos === 'top' ? 'mb-0.5' : 'mt-0.5'}`} style={barBtnLabelStyle}>
@@ -2638,7 +2764,42 @@ export default function MobileSimulator({
                                     </div>
 
                                     {/* 7. Zoom */}
-                                    <div className={`flex ${barBtnTextPos === 'top' ? 'flex-col-reverse' : 'flex-col'} items-center justify-center cursor-pointer transition-transform active:scale-95 select-none`}>
+                                    <div
+                                        onClick={(e) => {
+                                            e.stopPropagation();
+                                            setShowZoomMenu((prev) => !prev);
+                                        }}
+                                        className={`relative flex ${barBtnTextPos === 'top' ? 'flex-col-reverse' : 'flex-col'} items-center justify-center cursor-pointer transition-transform active:scale-95 select-none`}
+                                    >
+                                        {showZoomMenu && (
+                                            <div
+                                                onClick={(e) => e.stopPropagation()}
+                                                className="absolute bottom-12 right-0 flex flex-col gap-1 p-1.5 rounded-xl bg-black/80 backdrop-blur-md border border-white/20 shadow-xl z-50"
+                                            >
+                                                {[1, 1.5, 2, 3].map((z) => (
+                                                    <button
+                                                        key={z}
+                                                        type="button"
+                                                        onClick={() => {
+                                                            setCameraZoom(z);
+                                                            setShowZoomMenu(false);
+                                                            try {
+                                                                const stream = cameraVideoRef.current?.srcObject as MediaStream | null;
+                                                                const track = stream?.getVideoTracks?.()[0];
+                                                                if (track && typeof track.applyConstraints === 'function') {
+                                                                    track.applyConstraints({ advanced: [{ zoom: z } as any] }).catch(() => {});
+                                                                }
+                                                            } catch {}
+                                                        }}
+                                                        className={`px-2.5 py-1 rounded-lg text-[10px] font-extrabold transition cursor-pointer ${
+                                                            cameraZoom === z ? 'bg-white text-black' : 'text-white hover:bg-white/15'
+                                                        }`}
+                                                    >
+                                                        {z}x
+                                                    </button>
+                                                ))}
+                                            </div>
+                                        )}
                                         <div className="w-7 h-7 flex items-center justify-center" style={barBtnStyle}>
                                             <ZoomIn size={20} style={barBtnIconStyle} strokeWidth={1.8} />
                                         </div>
@@ -2663,35 +2824,67 @@ export default function MobileSimulator({
 
                     return (
                     <div className="absolute inset-0 z-30 flex flex-col justify-center p-2.5 overflow-hidden">
-                        {/* Fondo simulado de Cámara/Galería detrás del modal */}
-                        <div
-                            className="absolute inset-0 bg-cover bg-center"
-                            style={{
-                                backgroundColor: "#111",
-                                backgroundImage: "linear-gradient(180deg, #131038 0%, #1c1566 40%, #2b1bd7 100%)",
-                            }}
-                        />
-                        <div className="absolute inset-0 bg-black/55 backdrop-blur-md" />
+                        {/* Fondo simulado detrás del modal (solo en preview cuando no hay cámara detrás) */}
+                        {!onNavigate && (
+                            <div
+                                className="absolute inset-0 bg-cover bg-center"
+                                style={{
+                                    backgroundColor: "#111",
+                                    backgroundImage: "linear-gradient(180deg, #131038 0%, #1c1566 40%, #2b1bd7 100%)",
+                                }}
+                            />
+                        )}
+                        <div className="absolute inset-0 bg-black/50 backdrop-blur-sm" />
 
                         {/* Modal de Compartir */}
                         <div
-                            className="relative z-20 w-full max-h-full flex flex-col overflow-hidden border border-white/20 shadow-2xl"
+                            className="relative z-20 w-full h-[88%] max-h-[92%] flex flex-col overflow-hidden border border-white/20 shadow-2xl"
                             style={{
                                 ...getContainerStyles(),
                                 borderRadius: "20px",
                             }}
                         >
-                            {/* 1. Arriba: Foto tomada */}
-                            <div className="relative w-full h-[215px] shrink-0 overflow-hidden bg-black">
+                            {/* 1. Arriba: Foto tomada (con pinch-to-zoom táctil de 2 dedos) */}
+                            <div
+                                className="relative w-full flex-1 min-h-[280px] overflow-hidden bg-black touch-none"
+                                onTouchStart={(e) => {
+                                    if (e.touches.length === 2) {
+                                        const dx = e.touches[0].clientX - e.touches[1].clientX;
+                                        const dy = e.touches[0].clientY - e.touches[1].clientY;
+                                        pinchStartDistRef.current = Math.hypot(dx, dy);
+                                        pinchStartScaleRef.current = sharePhotoScale;
+                                    }
+                                }}
+                                onTouchMove={(e) => {
+                                    if (e.touches.length === 2 && pinchStartDistRef.current) {
+                                        e.preventDefault();
+                                        const dx = e.touches[0].clientX - e.touches[1].clientX;
+                                        const dy = e.touches[0].clientY - e.touches[1].clientY;
+                                        const dist = Math.hypot(dx, dy);
+                                        const nextScale = Math.min(4, Math.max(1, pinchStartScaleRef.current * (dist / pinchStartDistRef.current)));
+                                        setSharePhotoScale(nextScale);
+                                    }
+                                }}
+                                onTouchEnd={() => {
+                                    pinchStartDistRef.current = null;
+                                }}
+                            >
                                 <img
                                     src={sharePhotoOverride?.img || "/images/global-bg-vertical.jpg"}
                                     alt="Foto tomada"
-                                    className="w-full h-full object-cover"
+                                    style={{
+                                        transform: `scale(${sharePhotoScale})`,
+                                        transition: pinchStartDistRef.current ? 'none' : 'transform 150ms ease-out',
+                                    }}
+                                    className="w-full h-full object-cover origin-center"
                                 />
                                 {sharePhotoOverride && (
                                     <button
                                         type="button"
-                                        onClick={() => setSharePhotoOverride(null)}
+                                        onClick={() => {
+                                            setSharePhotoOverride(null);
+                                            if (previewView === 'share') onNavigate?.('camera');
+                                        }}
                                         className="absolute top-2 right-2 w-7 h-7 rounded-full bg-black/60 hover:bg-black/80 text-white flex items-center justify-center text-xs font-bold backdrop-blur-sm cursor-pointer z-30"
                                         title="Volver a Galería"
                                     >
@@ -2704,7 +2897,8 @@ export default function MobileSimulator({
                                 </div>
                             </div>
 
-                            {/* 2. Debajo: Comentarios + Escribir comentario */}
+                            {/* 2. Debajo: Comentarios + Escribir comentario (oculto si es foto recién tomada sin publicar) */}
+                            {!(sharePhotoOverride as any)?.isNewCapture && (
                             <div
                                 className="flex-1 flex flex-col gap-1.5 p-2.5 overflow-hidden"
                                 style={{ fontFamily: textFont }}
@@ -2734,6 +2928,7 @@ export default function MobileSimulator({
                                     </span>
                                 </div>
                             </div>
+                            )}
 
                             {/* 3. Abajo: Botones Guardar, Enviar, Compartir (con estilo de Configuración General -> Botones) */}
                             <div className="px-2.5 pb-2.5 pt-1 grid grid-cols-3 gap-1.5 shrink-0">
@@ -2746,6 +2941,15 @@ export default function MobileSimulator({
                                         <>
                                             <button
                                                 type="button"
+                                                onClick={() => {
+                                                    const imgSrc = sharePhotoOverride?.img;
+                                                    if (imgSrc) {
+                                                        const a = document.createElement('a');
+                                                        a.href = imgSrc;
+                                                        a.download = `foto-${Date.now()}.jpg`;
+                                                        a.click();
+                                                    }
+                                                }}
                                                 className="flex items-center justify-center gap-1 py-1.5 px-1 cursor-pointer active:scale-95 transition-transform"
                                                 style={modalBtnStyle}
                                             >
