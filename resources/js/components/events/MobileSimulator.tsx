@@ -125,15 +125,25 @@ export default function MobileSimulator({
 
     React.useEffect(() => {
         if (!onNavigate) return;
+        const stopAllCameras = () => {
+            try {
+                if ((document as any).pictureInPictureElement && (document as any).exitPictureInPicture) {
+                    (document as any).exitPictureInPicture().catch(() => {});
+                }
+            } catch {}
+            [cameraVideoRef.current, qrVideoRef.current].forEach((vid) => {
+                if (!vid) return;
+                try { vid.pause(); } catch {}
+                const s = vid.srcObject as MediaStream | null;
+                if (s) {
+                    s.getTracks().forEach((t) => t.stop());
+                }
+                vid.srcObject = null;
+            });
+        };
         const handleVisibility = async () => {
             if (document.hidden) {
-                [cameraVideoRef.current, qrVideoRef.current].forEach((vid) => {
-                    const s = vid?.srcObject as MediaStream | null;
-                    if (s) {
-                        s.getTracks().forEach((t) => t.stop());
-                        if (vid) vid.srcObject = null;
-                    }
-                });
+                stopAllCameras();
             } else if (previewView === 'camera' && cameraVideoRef.current && !cameraVideoRef.current.srcObject) {
                 try {
                     const s = await navigator.mediaDevices?.getUserMedia({ video: { facingMode: cameraFacingMode }, audio: false });
@@ -153,7 +163,13 @@ export default function MobileSimulator({
             }
         };
         document.addEventListener('visibilitychange', handleVisibility);
-        return () => document.removeEventListener('visibilitychange', handleVisibility);
+        window.addEventListener('pagehide', stopAllCameras);
+        window.addEventListener('blur', stopAllCameras);
+        return () => {
+            document.removeEventListener('visibilitychange', handleVisibility);
+            window.removeEventListener('pagehide', stopAllCameras);
+            window.removeEventListener('blur', stopAllCameras);
+        };
     }, [onNavigate, previewView, cameraFacingMode]);
     React.useEffect(() => {
         setPoweredLogoLoaded(false);
@@ -1687,6 +1703,7 @@ export default function MobileSimulator({
                                         autoPlay
                                         playsInline
                                         muted
+                                        disablePictureInPicture
                                         className={`w-full h-full object-cover bg-transparent transition-opacity duration-500 ease-in-out ${qrCameraHidden ? 'opacity-0' : 'opacity-100'}`}
                                     />
                                 ) : (
@@ -2418,6 +2435,7 @@ export default function MobileSimulator({
                                 autoPlay
                                 playsInline
                                 muted
+                                disablePictureInPicture
                                 style={{
                                     transform: cameraZoom > 1 ? `scale(${cameraZoom})` : undefined,
                                     transition: 'transform 200ms ease-out',
@@ -2523,6 +2541,7 @@ export default function MobileSimulator({
                                             loop
                                             muted
                                             playsInline
+                                            disablePictureInPicture
                                             className={`absolute inset-0 w-full h-full object-cover pointer-events-none ${barVideoRotate ? 'scale-[2.2] rotate-90' : ''}`}
                                         />
                                     ) : isBarImage ? (
@@ -3343,6 +3362,7 @@ export default function MobileSimulator({
                                             loop
                                             muted
                                             playsInline
+                                            disablePictureInPicture
                                             className={`absolute inset-0 w-full h-full object-cover pointer-events-none ${settings.bar_video_rotate ? 'scale-[2.2] rotate-90' : ''}`}
                                         />
                                     ) : isBarImage ? (
