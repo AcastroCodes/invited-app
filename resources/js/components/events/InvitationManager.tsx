@@ -22,7 +22,7 @@ interface InvitationManagerProps {
 }
 
 const INVITATION_TYPES = [
-  { id: 'interactive', name: '3D', icon: Sparkles, active: true },
+  { id: 'interactive', name: 'Interactiva', icon: Sparkles, active: true },
   { id: 'flyer', name: 'Flyer', icon: FileText, active: false },
   { id: 'web', name: 'Web', icon: Globe, active: false },
   { id: 'video', name: 'Video', icon: Video, active: false },

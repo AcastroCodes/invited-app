@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
+import InteractiveInvitationWrapper from '../../components/invitations/InteractiveInvitationWrapper';
 import { flushSync } from 'react-dom';
 import { useParams, useNavigate } from 'react-router-dom';
 import html2canvas from 'html2canvas';
@@ -1087,6 +1088,10 @@ export default function InvitationDesigner() {
 
   const { id: eventId, invitationId } = useParams<{ id: string; invitationId: string }>();
   const navigate = useNavigate();
+
+  if (eventId && invitationId) {
+    return <InteractiveInvitationWrapper eventId={eventId} invitationId={invitationId} />;
+  }
 
   const [invitation, setInvitation] = useState<Invitation | null>(null);
   const [event, setEvent] = useState<Event | null>(null);

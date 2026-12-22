@@ -1,4 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
+import { InvitationViewer as InteractiveViewer } from '../../components/invitations/interactive/components/InvitationViewer';
+import { DEFAULT_INVITATION } from '../../components/invitations/interactive/data/defaultInvitation';
 import { useParams } from 'react-router-dom';
 import { Smartphone, RotateCcw } from 'lucide-react';
 import api from '../../lib/api';
@@ -81,6 +83,53 @@ const ensureFontLoaded = (fontName?: string, fontUrl?: string) => {
 };
 
 export default function InvitationViewer() {
+  const { id: paramId, invitationId: paramInvId } = useParams<{ id?: string; invitationId?: string }>();
+  const targetInvId = paramInvId || paramId;
+  const [interactiveData, setInteractiveData] = useState<any>(null);
+  const [interactiveChecked, setInteractiveChecked] = useState(false);
+
+  useEffect(() => {
+    if (!targetInvId) {
+      setInteractiveChecked(true);
+      return;
+    }
+    api
+      .get(`/public/invitations/${targetInvId}`)
+      .then((res) => {
+        const inv = res.data?.invitation || res.data;
+        let parsed = inv?.content;
+        if (typeof parsed === 'string') {
+          try {
+            parsed = JSON.parse(parsed);
+          } catch {
+            parsed = null;
+          }
+        }
+        if (parsed && Array.isArray(parsed.scenes) && parsed.scenes.length > 0 && !parsed.scenes[0]?.isEnvelope) {
+          setInteractiveData(parsed);
+        } else if (inv?.template === 'interactive' && (!parsed || !parsed.scenes?.length)) {
+          setInteractiveData(DEFAULT_INVITATION);
+        }
+      })
+      .catch(() => {})
+      .finally(() => setInteractiveChecked(true));
+  }, [targetInvId]);
+
+  if (!interactiveChecked) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-slate-950 text-white text-sm font-bold">
+        Cargando invitación...
+      </div>
+    );
+  }
+
+  if (interactiveData) {
+    return (
+      <div className="w-full h-[100dvh] overflow-hidden bg-slate-950">
+        <InteractiveViewer invitation={interactiveData} />
+      </div>
+    );
+  }
   const { id } = useParams<{ id: string }>();
   const [invitation, setInvitation] = useState<any>(null);
   const [loading, setLoading] = useState(true);
