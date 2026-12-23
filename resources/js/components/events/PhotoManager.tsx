@@ -147,7 +147,7 @@ interface CtrlPixelPorcentageProps {
   max?: number;
 }
 
-const CtrlPixelPorcentage = ({
+export const CtrlPixelPorcentage = ({
   value,
   unit,
   onChangeValue,
@@ -210,7 +210,7 @@ const CtrlPixelPorcentage = ({
 
     {/* Espacio + Selector de Unidad (% y px) */}
     <div
-      className="flex items-center h-8 rounded-xl border p-0.5 shrink-0 shadow-2xs gap-0.5"
+      className="flex items-center h-7 rounded-md border p-0.5 shrink-0 shadow-2xs gap-0.5"
       style={{
         backgroundColor: 'var(--bg-card)',
         borderColor: 'var(--border-color)',
@@ -221,7 +221,7 @@ const CtrlPixelPorcentage = ({
           key={u}
           type="button"
           onClick={() => onChangeUnit(u)}
-          className="px-2 h-full text-[9px] font-extrabold rounded-lg transition-all cursor-pointer flex items-center justify-center"
+          className="px-1.5 h-full text-[9px] font-bold rounded-sm transition-all cursor-pointer flex items-center justify-center"
           style={{
             backgroundColor: unit === u ? 'var(--primary-accent)' : 'transparent',
             color: unit === u ? '#ffffff' : 'var(--text-muted)',

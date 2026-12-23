@@ -81,7 +81,8 @@ export function SceneElementView({
       lineHeight: element.lineHeight,
       textAlign: element.textAlign,
       textTransform: element.textTransform ?? 'none',
-      whiteSpace: 'pre-line',
+      whiteSpace: (element as any).boxMode === false ? 'pre' : 'pre-wrap',
+      wordBreak: (element as any).boxMode === false ? undefined : 'break-word',
       color: element.foilGradient ? undefined : element.color,
       backgroundImage: element.foilGradient
         ? `linear-gradient(125deg, #9d803a 0%, #c8ab5d 26%, #faf0c8 48%, ${element.color} 68%, #9f823c 100%)`
@@ -91,29 +92,90 @@ export function SceneElementView({
       WebkitBackgroundClip: element.foilGradient ? 'text' : undefined,
       backgroundClip: element.foilGradient ? 'text' : undefined,
       WebkitTextFillColor: element.foilGradient ? 'transparent' : undefined,
-      textShadow: element.foilGradient ? '0 3px 20px rgba(0,0,0,0.24)' : '0 1px 10px rgba(0,0,0,0.2)',
+      WebkitTextStroke:
+        (element as any).borderWidth && !(element as any).textAboveBorder
+          ? `${(element as any).borderWidth}px ${(element as any).borderColor || '#000000'}`
+          : undefined,
+      textShadow: (element as any).shadowBlur
+        ? `${(element as any).shadowOffsetX || 0}px ${(element as any).shadowOffsetY || 0}px ${(element as any).shadowBlur}px ${(element as any).shadowColor || 'rgba(0,0,0,0.4)'}`
+        : element.foilGradient
+          ? '0 3px 20px rgba(0,0,0,0.24)'
+          : '0 1px 10px rgba(0,0,0,0.2)',
     };
+
+    const containerStyle: CSSProperties =
+      (element as any).boxMode === false
+        ? {}
+        : {
+            backgroundColor: (element as any).containerBackgroundColor,
+            borderColor: (element as any).containerBorderColor,
+            borderWidth: (element as any).containerBorderWidth ? `${(element as any).containerBorderWidth}px` : undefined,
+            borderStyle: (element as any).containerBorderWidth ? ((element as any).containerBorderStyle || 'solid') : undefined,
+            borderRadius: (element as any).containerBorderRadius !== undefined ? `${(element as any).containerBorderRadius}px` : undefined,
+            boxShadow: (element as any).containerShadowBlur
+              ? `${(element as any).containerShadowOffsetX || 0}px ${(element as any).containerShadowOffsetY || 0}px ${(element as any).containerShadowBlur}px ${(element as any).containerShadowColor || 'rgba(0,0,0,0.4)'}`
+              : undefined,
+          };
 
     return (
       <div
-        style={baseStyle}
+        data-element-id={element.id}
+        style={{
+          ...baseStyle,
+          ...containerStyle,
+          width: (element as any).boxMode === false ? 'max-content' : baseStyle.width,
+          height: (element as any).boxMode !== false && (element as any).heightPx ? `${(element as any).heightPx}px` : undefined,
+          overflow: (element as any).boxMode !== false && (element as any).heightPx ? 'hidden' : undefined,
+        }}
         className={`select-none rounded-sm px-1 ${selectionRing}`}
         onPointerDown={(e) => onPointerDown?.(e, element)}
         onClick={(e) => {
           if (onPointerDown) e.stopPropagation();
         }}
       >
-        <div style={textStyle} className="w-full break-words">
-          {element.content}
+        <div className="relative w-full">
+          {(element as any).textAboveBorder && (element as any).borderWidth ? (
+            <div
+              aria-hidden="true"
+              style={{
+                ...textStyle,
+                color: 'transparent',
+                backgroundImage: undefined,
+                WebkitBackgroundClip: undefined,
+                backgroundClip: undefined,
+                WebkitTextFillColor: 'transparent',
+                WebkitTextStroke: `${(element as any).borderWidth}px ${(element as any).borderColor || '#000000'}`,
+                textShadow: 'none',
+              }}
+              className="absolute inset-0 w-full break-words pointer-events-none select-none"
+            >
+              {element.content}
+            </div>
+          ) : null}
+          <div style={textStyle} className="relative w-full break-words">
+            {element.content}
+          </div>
         </div>
       </div>
     );
   }
 
   if (element.type === 'svg_ornament') {
+    const extraStyle: CSSProperties = {
+      backgroundColor: (element as any).backgroundColor,
+      borderColor: (element as any).borderColor,
+      borderWidth: (element as any).borderWidth ? `${(element as any).borderWidth}px` : undefined,
+      borderStyle: (element as any).borderWidth ? ((element as any).borderStyle || 'solid') : undefined,
+      borderRadius: (element as any).borderRadius !== undefined ? `${(element as any).borderRadius}px` : undefined,
+      boxShadow: (element as any).shadowBlur
+        ? `${(element as any).shadowOffsetX || 0}px ${(element as any).shadowOffsetY || 0}px ${(element as any).shadowBlur}px ${(element as any).shadowColor || 'rgba(0,0,0,0.4)'}`
+        : undefined,
+    };
+
     return (
       <div
-        style={baseStyle}
+        data-element-id={element.id}
+        style={{ ...baseStyle, ...extraStyle }}
         className={`select-none rounded-sm ${selectionRing} ${interactive ? 'pointer-events-none' : ''}`}
         onPointerDown={(e) => onPointerDown?.(e, element)}
         onClick={(e) => {
@@ -126,9 +188,21 @@ export function SceneElementView({
   }
 
   if (element.type === 'image') {
+    const extraStyle: CSSProperties = {
+      backgroundColor: (element as any).backgroundColor,
+      borderColor: (element as any).borderColor,
+      borderWidth: (element as any).borderWidth ? `${(element as any).borderWidth}px` : undefined,
+      borderStyle: (element as any).borderWidth ? ((element as any).borderStyle || 'solid') : undefined,
+      borderRadius: (element as any).borderRadius !== undefined ? `${(element as any).borderRadius}px` : undefined,
+      boxShadow: (element as any).shadowBlur
+        ? `${(element as any).shadowOffsetX || 0}px ${(element as any).shadowOffsetY || 0}px ${(element as any).shadowBlur}px ${(element as any).shadowColor || 'rgba(0,0,0,0.4)'}`
+        : undefined,
+    };
+
     return (
       <div
-        style={baseStyle}
+        data-element-id={element.id}
+        style={{ ...baseStyle, ...extraStyle }}
         className={`select-none overflow-hidden ${selectionRing}`}
         onPointerDown={(e) => onPointerDown?.(e, element)}
         onClick={(e) => {
@@ -160,9 +234,21 @@ export function SceneElementView({
   }
 
   if (element.type === 'video') {
+    const extraStyle: CSSProperties = {
+      backgroundColor: (element as any).backgroundColor,
+      borderColor: (element as any).borderColor,
+      borderWidth: (element as any).borderWidth ? `${(element as any).borderWidth}px` : undefined,
+      borderStyle: (element as any).borderWidth ? ((element as any).borderStyle || 'solid') : undefined,
+      borderRadius: (element as any).borderRadius !== undefined ? `${(element as any).borderRadius}px` : undefined,
+      boxShadow: (element as any).shadowBlur
+        ? `${(element as any).shadowOffsetX || 0}px ${(element as any).shadowOffsetY || 0}px ${(element as any).shadowBlur}px ${(element as any).shadowColor || 'rgba(0,0,0,0.4)'}`
+        : undefined,
+    };
+
     return (
       <div
-        style={baseStyle}
+        data-element-id={element.id}
+        style={{ ...baseStyle, ...extraStyle }}
         className={`select-none rounded-sm ${selectionRing}`}
         onPointerDown={(e) => onPointerDown?.(e, element)}
         onClick={(e) => {
@@ -179,9 +265,21 @@ export function SceneElementView({
   }
 
   if (element.type === 'gallery') {
+    const extraStyle: CSSProperties = {
+      backgroundColor: (element as any).backgroundColor,
+      borderColor: (element as any).borderColor,
+      borderWidth: (element as any).borderWidth ? `${(element as any).borderWidth}px` : undefined,
+      borderStyle: (element as any).borderWidth ? ((element as any).borderStyle || 'solid') : undefined,
+      borderRadius: (element as any).borderRadius !== undefined ? `${(element as any).borderRadius}px` : undefined,
+      boxShadow: (element as any).shadowBlur
+        ? `${(element as any).shadowOffsetX || 0}px ${(element as any).shadowOffsetY || 0}px ${(element as any).shadowBlur}px ${(element as any).shadowColor || 'rgba(0,0,0,0.4)'}`
+        : undefined,
+    };
+
     return (
       <div
-        style={baseStyle}
+        data-element-id={element.id}
+        style={{ ...baseStyle, ...extraStyle }}
         className={`select-none rounded-sm ${selectionRing}`}
         onPointerDown={(e) => onPointerDown?.(e, element)}
         onClick={(e) => {
@@ -198,9 +296,21 @@ export function SceneElementView({
   }
 
   if (element.type === 'countdown') {
+    const extraStyle: CSSProperties = {
+      backgroundColor: (element as any).backgroundColor,
+      borderColor: (element as any).borderColor,
+      borderWidth: (element as any).borderWidth ? `${(element as any).borderWidth}px` : undefined,
+      borderStyle: (element as any).borderWidth ? ((element as any).borderStyle || 'solid') : undefined,
+      borderRadius: (element as any).borderRadius !== undefined ? `${(element as any).borderRadius}px` : undefined,
+      boxShadow: (element as any).shadowBlur
+        ? `${(element as any).shadowOffsetX || 0}px ${(element as any).shadowOffsetY || 0}px ${(element as any).shadowBlur}px ${(element as any).shadowColor || 'rgba(0,0,0,0.4)'}`
+        : undefined,
+    };
+
     return (
       <div
-        style={baseStyle}
+        data-element-id={element.id}
+        style={{ ...baseStyle, ...extraStyle }}
         className={`select-none rounded-sm ${selectionRing}`}
         onPointerDown={(e) => onPointerDown?.(e, element)}
         onClick={(e) => {
@@ -213,9 +323,21 @@ export function SceneElementView({
   }
 
   if (element.type === 'timeline') {
+    const extraStyle: CSSProperties = {
+      backgroundColor: (element as any).backgroundColor,
+      borderColor: (element as any).borderColor,
+      borderWidth: (element as any).borderWidth ? `${(element as any).borderWidth}px` : undefined,
+      borderStyle: (element as any).borderWidth ? ((element as any).borderStyle || 'solid') : undefined,
+      borderRadius: (element as any).borderRadius !== undefined ? `${(element as any).borderRadius}px` : undefined,
+      boxShadow: (element as any).shadowBlur
+        ? `${(element as any).shadowOffsetX || 0}px ${(element as any).shadowOffsetY || 0}px ${(element as any).shadowBlur}px ${(element as any).shadowColor || 'rgba(0,0,0,0.4)'}`
+        : undefined,
+    };
+
     return (
       <div
-        style={baseStyle}
+        data-element-id={element.id}
+        style={{ ...baseStyle, ...extraStyle }}
         className={`select-none rounded-sm ${selectionRing}`}
         onPointerDown={(e) => onPointerDown?.(e, element)}
         onClick={(e) => {
@@ -228,9 +350,21 @@ export function SceneElementView({
   }
 
   if (element.type === 'swatches') {
+    const extraStyle: CSSProperties = {
+      backgroundColor: (element as any).backgroundColor,
+      borderColor: (element as any).borderColor,
+      borderWidth: (element as any).borderWidth ? `${(element as any).borderWidth}px` : undefined,
+      borderStyle: (element as any).borderWidth ? ((element as any).borderStyle || 'solid') : undefined,
+      borderRadius: (element as any).borderRadius !== undefined ? `${(element as any).borderRadius}px` : undefined,
+      boxShadow: (element as any).shadowBlur
+        ? `${(element as any).shadowOffsetX || 0}px ${(element as any).shadowOffsetY || 0}px ${(element as any).shadowBlur}px ${(element as any).shadowColor || 'rgba(0,0,0,0.4)'}`
+        : undefined,
+    };
+
     return (
       <div
-        style={baseStyle}
+        data-element-id={element.id}
+        style={{ ...baseStyle, ...extraStyle }}
         className={`select-none rounded-sm ${selectionRing}`}
         onPointerDown={(e) => onPointerDown?.(e, element)}
         onClick={(e) => {
@@ -243,9 +377,21 @@ export function SceneElementView({
   }
 
   if (element.type === 'map') {
+    const extraStyle: CSSProperties = {
+      backgroundColor: (element as any).backgroundColor,
+      borderColor: (element as any).borderColor,
+      borderWidth: (element as any).borderWidth ? `${(element as any).borderWidth}px` : undefined,
+      borderStyle: (element as any).borderWidth ? ((element as any).borderStyle || 'solid') : undefined,
+      borderRadius: (element as any).borderRadius !== undefined ? `${(element as any).borderRadius}px` : undefined,
+      boxShadow: (element as any).shadowBlur
+        ? `${(element as any).shadowOffsetX || 0}px ${(element as any).shadowOffsetY || 0}px ${(element as any).shadowBlur}px ${(element as any).shadowColor || 'rgba(0,0,0,0.4)'}`
+        : undefined,
+    };
+
     return (
       <div
-        style={baseStyle}
+        data-element-id={element.id}
+        style={{ ...baseStyle, ...extraStyle }}
         className={`select-none rounded-sm ${selectionRing}`}
         onPointerDown={(e) => onPointerDown?.(e, element)}
         onClick={(e) => {

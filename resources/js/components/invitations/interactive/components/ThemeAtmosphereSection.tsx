@@ -1,4 +1,5 @@
-﻿import { useRef, useState } from 'react';
+import { useRef, useState } from 'react';
+import { ColorPickerPopover } from '../../../ColorPickerPopover';
 import { Check, Palette, Upload, X } from 'lucide-react';
 import { THEME_PRESETS } from '../data/defaultInvitation';
 import { invitationApi } from '../lib/apiClient';
@@ -35,18 +36,14 @@ interface ColorSwatchInputProps {
 function ColorSwatchInput({ label, value, onChange }: ColorSwatchInputProps) {
   const safeHex = /^#[0-9a-fA-F]{6}$/.test(value) ? value : '#d9c078';
   return (
-    <label className="flex items-center gap-2 p-1.5 rounded bg-[#0c1110] border border-[var(--border-color)] hover:border-[var(--primary-accent)]/40 cursor-pointer">
-      <input
-        type="color"
+    <div className="space-y-1">
+      <ColorPickerPopover
+        label={label}
         value={safeHex}
-        onChange={(e) => onChange(e.target.value)}
-        className="w-6 h-6 rounded-sm border-0 bg-transparent cursor-pointer shrink-0 p-0"
+        onChange={onChange}
+        allowGradient={false}
       />
-      <div className="min-w-0 flex-1">
-        <span className="block text-[10px] text-[var(--text-muted)] leading-tight truncate">{label}</span>
-        <span className="block text-[10px] font-mono text-[#e5dcc6] uppercase">{safeHex}</span>
-      </div>
-    </label>
+    </div>
   );
 }
 

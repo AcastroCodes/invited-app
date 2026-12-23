@@ -1,5 +1,9 @@
-﻿import { useEffect, useRef, useState } from 'react';
-import { Copy, Download, Trash2, Upload, Check, Music, X } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { ColorPickerPopover } from '../../../ColorPickerPopover';
+import { StylePickerPopover } from '../../../StylePickerPopover';
+import FontPicker from '../../../events/FontPicker';
+import { CtrlPixelPorcentage } from '../../../events/PhotoManager';
+import { Copy, Download, Trash2, Upload, Check, Music, X, ChevronDown, ChevronRight, ZoomIn } from 'lucide-react';
 import { EASING_OPTIONS } from '../data/defaultInvitation';
 import { invitationApi, validateInvitationSchema } from '../lib/apiClient';
 import { formatSecondsMmSs, resolveThemeAudioTracks } from '../lib/audioEngine';
@@ -37,6 +41,7 @@ interface InspectorPanelProps {
   onTabChange: (tab: InspectorTab) => void;
   onUpdateElement: (id: string, patch: Partial<InvitationElement>) => void;
   onDeleteElement: (id: string) => void;
+  onFocusElement?: (element: SceneElement) => void;
   onUpdateCamera: (patch: Partial<CameraConfig>) => void;
   onUpdateAllCameras: (patch: Partial<CameraConfig>) => void;
   onUpdateSceneHoldMs: (sceneIndex: number, holdMs: number) => void;
@@ -68,6 +73,7 @@ export function InspectorPanel({
   onTabChange,
   onUpdateElement,
   onDeleteElement,
+  onFocusElement,
   onUpdateCamera,
   onUpdateAllCameras,
   onUpdateSceneHoldMs,
@@ -85,6 +91,13 @@ export function InspectorPanel({
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const sceneBgVideoInputRef = useRef<HTMLInputElement | null>(null);
   const [jsonDraft, setJsonDraft] = useState('');
+  const [openSections, setOpenSections] = useState<Record<string, boolean>>({
+    position: true,
+    effects: true,
+    specific: true,
+  });
+  const toggleSection = (key: string) =>
+    setOpenSections((prev) => ({ ...prev, [key]: !prev[key] }));
 
   useEffect(() => {
     if (activeTab === 'json') {
@@ -198,7 +211,7 @@ export function InspectorPanel({
         </span>
       </div>
 
-      <div className="flex-1 overflow-y-auto studio-scroll p-4 space-y-5 text-xs">
+      <div className="flex-1 overflow-y-auto studio-scroll p-2 space-y-3 text-xs">
         {activeTab === 'element' && (
           <>
             {!selectedElement ? (
@@ -218,6 +231,17 @@ export function InspectorPanel({
                     onChange={(e) => onUpdateElement(selectedElement.id, { name: e.target.value })}
                     className="bg-transparent text-sm font-medium text-[var(--text-main)] focus:outline-none focus:border-b focus:border-[var(--primary-accent)] truncate w-full"
                   />
+                  {onFocusElement && (
+                    <button
+                      type="button"
+                      onClick={() => onFocusElement(selectedElement)}
+                      aria-label="Acercar al elemento"
+                      title="Acercar / enfocar elemento en el visor"
+                      className="p-1.5 rounded text-[var(--text-muted)] hover:text-[var(--primary-accent)] hover:bg-[var(--primary-accent)]/10 transition-colors cursor-pointer"
+                    >
+                      <ZoomIn className="w-3.5 h-3.5" />
+                    </button>
+                  )}
                   <button
                     type="button"
                     onClick={() => onDeleteElement(selectedElement.id)}
@@ -228,66 +252,406 @@ export function InspectorPanel({
                   </button>
                 </div>
 
-                {/* Transform & Position */}
-                <div className="space-y-2.5">
-                  <p className="text-[11px] font-medium text-[var(--primary-accent)]">Posición y escala</p>
+                {/* Transform & Position Accordion */}
+                <div className="rounded-xl border border-[var(--border-color)] bg-[var(--bg-app)]/50 overflow-hidden">
+                  <button
+                    type="button"
+                    onClick={() => toggleSection('position')}
+                    className="w-full px-2.5 py-2 flex items-center justify-between text-left hover:bg-white/[0.02] cursor-pointer"
+                  >
+                    <span className="text-[11px] font-semibold uppercase tracking-wider text-[var(--primary-accent)]">
+                      Posición y escala
+                    </span>
+                    <div className="flex items-center gap-2">
+                      {selectedElement.type === 'text' && (
+                        <label
+                          onClick={(e) => e.stopPropagation()}
+                          className="flex items-center gap-1 text-[10px] font-medium text-[var(--text-main)] cursor-pointer"
+                        >
+                          <input
+                            type="checkbox"
+                            checked={(selectedElement as any).boxMode !== false}
+                            onChange={(e) =>
+                              onUpdateElement(selectedElement.id, { boxMode: e.target.checked } as any)
+                            }
+                            className="accent-[var(--primary-accent)] rounded cursor-pointer"
+                          />
+                          Ajustar
+                        </label>
+                      )}
+                      {openSections.position ? (
+                        <ChevronDown className="w-3.5 h-3.5 text-[var(--text-muted)]" />
+                      ) : (
+                        <ChevronRight className="w-3.5 h-3.5 text-[var(--text-muted)]" />
+                      )}
+                    </div>
+                  </button>
+                  {openSections.position && (
+                  <div className="px-2 pb-2.5 space-y-2 border-t border-[var(--border-color)]/60 pt-2">
                   <div className="grid grid-cols-2 gap-2">
-                    <label className="space-y-1">
-                      <span className="text-[11px] text-[var(--text-muted)]">X (%)</span>
-                      <input
-                        type="number"
-                        step="0.5"
-                        min={0}
-                        max={100}
-                        value={selectedElement.x}
-                        onChange={(e) =>
-                          onUpdateElement(selectedElement.id, { x: Number(e.target.value) })
-                        }
-                        className="w-full h-8 px-2 rounded bg-[#0c1110] border border-[var(--border-color)] text-[var(--text-main)] tabular-nums font-mono focus:outline-none focus:border-[var(--primary-accent)]"
-                      />
-                    </label>
-                    <label className="space-y-1">
-                      <span className="text-[11px] text-[var(--text-muted)]">Y (%)</span>
-                      <input
-                        type="number"
-                        step="0.5"
-                        min={0}
-                        max={100}
-                        value={selectedElement.y}
-                        onChange={(e) =>
-                          onUpdateElement(selectedElement.id, { y: Number(e.target.value) })
-                        }
-                        className="w-full h-8 px-2 rounded bg-[#0c1110] border border-[var(--border-color)] text-[var(--text-main)] tabular-nums font-mono focus:outline-none focus:border-[var(--primary-accent)]"
-                      />
-                    </label>
-                    <label className="space-y-1">
-                      <span className="text-[11px] text-[var(--text-muted)]">Ancho (%)</span>
-                      <input
-                        type="number"
-                        min={8}
-                        max={120}
-                        value={selectedElement.width}
-                        onChange={(e) =>
-                          onUpdateElement(selectedElement.id, { width: Number(e.target.value) })
-                        }
-                        className="w-full h-8 px-2 rounded bg-[#0c1110] border border-[var(--border-color)] text-[var(--text-main)] tabular-nums font-mono focus:outline-none focus:border-[var(--primary-accent)]"
-                      />
-                    </label>
-                    <label className="space-y-1">
-                      <span className="text-[11px] text-[var(--text-muted)]">Rotación (°)</span>
-                      <input
-                        type="number"
-                        min={-180}
-                        max={180}
-                        value={selectedElement.rotate}
-                        onChange={(e) =>
-                          onUpdateElement(selectedElement.id, { rotate: Number(e.target.value) })
-                        }
-                        className="w-full h-8 px-2 rounded bg-[#0c1110] border border-[var(--border-color)] text-[var(--text-main)] tabular-nums font-mono focus:outline-none focus:border-[var(--primary-accent)]"
-                      />
-                    </label>
-                  </div>
+                    <div className="flex flex-col gap-1">
+                      <span className="text-[11px] font-semibold text-[var(--text-muted)]">Posición X</span>
+                      <CtrlPixelPorcentage
+                          value={selectedElement.x}
+                          unit={(selectedElement as any).xUnit || '%'}
+                          onChangeValue={(v) => onUpdateElement(selectedElement.id, { x: v })}
+                          onChangeUnit={(u) => onUpdateElement(selectedElement.id, { xUnit: u } as any)}
+                          min={0}
+                          max={((selectedElement as any).xUnit || '%') === '%' ? 100 : 1080}
+                        />
+                    </div>
+                    <div className="flex flex-col gap-1">
+                      <span className="text-[11px] font-semibold text-[var(--text-muted)]">Posición Y</span>
+                      <CtrlPixelPorcentage
+                          value={selectedElement.y}
+                          unit={(selectedElement as any).yUnit || '%'}
+                          onChangeValue={(v) => onUpdateElement(selectedElement.id, { y: v })}
+                          onChangeUnit={(u) => onUpdateElement(selectedElement.id, { yUnit: u } as any)}
+                          min={0}
+                          max={((selectedElement as any).yUnit || '%') === '%' ? 100 : 1920}
+                        />
+                    </div>
+                    <div className="flex flex-col gap-1">
+                      <span className="text-[11px] font-semibold text-[var(--text-muted)]">Ancho</span>
+                      <CtrlPixelPorcentage
+                          value={selectedElement.width}
+                          unit={(selectedElement as any).wUnit || '%'}
+                          onChangeValue={(v) => onUpdateElement(selectedElement.id, { width: v })}
+                          onChangeUnit={(u) => onUpdateElement(selectedElement.id, { wUnit: u } as any)}
+                          min={8}
+                          max={((selectedElement as any).wUnit || '%') === '%' ? 120 : 1080}
+                        />
+                    </div>
+                    <div className="flex flex-col gap-1">
+                      <span className="text-[11px] font-semibold text-[var(--text-muted)]">Alto</span>
+                      <CtrlPixelPorcentage
+                          value={(selectedElement as any).heightPx ?? 0}
+                          unit={(selectedElement as any).hUnit || 'px'}
+                          onChangeValue={(v) =>
+                            onUpdateElement(selectedElement.id, {
+                              heightPx: v > 0 ? v : undefined,
+                            } as any)
+                          }
+                          onChangeUnit={(u) => onUpdateElement(selectedElement.id, { hUnit: u } as any)}
+                          min={0}
+                          max={((selectedElement as any).hUnit || 'px') === '%' ? 100 : 1920}
+                        />
+                    </div>
+                    <div className="flex flex-col gap-1 col-span-2">
+                      <span className="text-[11px] font-semibold text-[var(--text-muted)]">Rotación</span>
+                      <div className="flex items-center gap-1.5 w-full">
+                        <div
+                          className="flex-1 flex items-center h-8 rounded-xl border overflow-hidden transition-all focus-within:ring-1 focus-within:ring-[var(--primary-accent)] shadow-2xs min-w-0"
+                          style={{ backgroundColor: 'var(--bg-app)', borderColor: 'var(--border-color)' }}
+                        >
+                          <button
+                            type="button"
+                            onClick={() => onUpdateElement(selectedElement.id, { rotate: Math.max(-180, selectedElement.rotate - 1) })}
+                            className="w-7 h-full flex items-center justify-center border-r hover:bg-black/5 dark:hover:bg-white/5 active:scale-95 transition-colors cursor-pointer shrink-0 font-bold text-xs"
+                            style={{ backgroundColor: 'var(--bg-card)', borderColor: 'var(--border-color)', color: 'var(--primary-accent)' }}
+                            title="Disminuir"
+                          >
+                            -
+                          </button>
+                          <input
+                            type="number"
+                            min={-180}
+                            max={180}
+                            value={selectedElement.rotate}
+                            onChange={(e) => onUpdateElement(selectedElement.id, { rotate: Number(e.target.value) })}
+                            className="w-full h-full text-center bg-transparent outline-none font-bold text-xs text-[var(--text-main)] [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => onUpdateElement(selectedElement.id, { rotate: Math.min(180, selectedElement.rotate + 1) })}
+                            className="w-7 h-full flex items-center justify-center border-l hover:bg-black/5 dark:hover:bg-white/5 active:scale-95 transition-colors cursor-pointer shrink-0 font-bold text-xs"
+                            style={{ backgroundColor: 'var(--bg-card)', borderColor: 'var(--border-color)', color: 'var(--primary-accent)' }}
+                            title="Aumentar"
+                          >
+                            +
+                          </button>
+                        </div>
+                        <div
+                          className="flex items-center h-7 rounded-md border p-0.5 shrink-0 shadow-2xs"
+                          style={{ backgroundColor: 'var(--bg-card)', borderColor: 'var(--border-color)' }}
+                        >
+                          <span
+                            className="px-2 h-full text-[9px] font-bold rounded-sm flex items-center justify-center text-white"
+                            style={{ backgroundColor: 'var(--primary-accent)' }}
+                          >
+                            °
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+                    </div>
+                    </div>
+                  )}
+                </div>
 
+                {/* TEXT SPECIFIC */}
+                {selectedElement.type === 'text' && (
+                  <div className="rounded-xl border border-[var(--border-color)] bg-[var(--bg-app)]/50 overflow-hidden">
+                    <button
+                      type="button"
+                      onClick={() => toggleSection('specific')}
+                      className="w-full px-2.5 py-2 flex items-center justify-between text-left hover:bg-white/[0.02] cursor-pointer"
+                    >
+                      <span className="text-[11px] font-semibold uppercase tracking-wider text-[var(--primary-accent)]">
+                        Tipografía y texto
+                      </span>
+                      {openSections.specific ? (
+                        <ChevronDown className="w-3.5 h-3.5 text-[var(--text-muted)]" />
+                      ) : (
+                        <ChevronRight className="w-3.5 h-3.5 text-[var(--text-muted)]" />
+                      )}
+                    </button>
+                    {openSections.specific && (
+                    <div className="px-2 pb-2.5 space-y-2.5 border-t border-[var(--border-color)]/60 pt-2">
+                    <textarea
+                      rows={3}
+                      value={selectedElement.content}
+                      onChange={(e) =>
+                        onUpdateElement(selectedElement.id, { content: e.target.value })
+                      }
+                      className="w-full p-2.5 rounded bg-[#0c1110] border border-[var(--border-color)] text-[var(--text-main)] focus:outline-none focus:border-[var(--primary-accent)] resize-y"
+                    />
+                    <FontPicker
+                      label="Fuente"
+                      value={selectedElement.fontFamily}
+                      onChange={(val) =>
+                        onUpdateElement(selectedElement.id, {
+                          fontFamily: val as FontFamilyKey,
+                        })
+                      }
+                    />
+                    <div className="grid grid-cols-2 gap-2">
+                      <div className="space-y-1">
+                        <span className="text-[11px] font-semibold text-[var(--text-muted)]">Tamaño</span>
+                        <div className="flex items-center gap-1 w-full">
+                          <div
+                            className="flex-1 flex items-center h-7 rounded-md border overflow-hidden transition-all focus-within:ring-1 focus-within:ring-[var(--primary-accent)] min-w-0"
+                            style={{ backgroundColor: 'var(--bg-app)', borderColor: 'var(--border-color)' }}
+                          >
+                            <button
+                              type="button"
+                              onClick={() =>
+                                onUpdateElement(selectedElement.id, {
+                                  fontSize: Math.max(9, selectedElement.fontSize - 1),
+                                })
+                              }
+                              className="w-6 h-full flex items-center justify-center border-r hover:bg-black/5 dark:hover:bg-white/5 active:scale-95 transition-colors cursor-pointer shrink-0 font-bold text-xs"
+                              style={{ backgroundColor: 'var(--bg-card)', borderColor: 'var(--border-color)', color: 'var(--primary-accent)' }}
+                              title="Disminuir"
+                            >
+                              -
+                            </button>
+                            <input
+                              type="number"
+                              min={9}
+                              max={200}
+                              value={selectedElement.fontSize}
+                              onChange={(e) =>
+                                onUpdateElement(selectedElement.id, {
+                                  fontSize: Number(e.target.value),
+                                })
+                              }
+                              className="w-full h-full text-center bg-transparent outline-none font-bold text-xs text-[var(--text-main)] [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+                            />
+                            <button
+                              type="button"
+                              onClick={() =>
+                                onUpdateElement(selectedElement.id, {
+                                  fontSize: Math.min(200, selectedElement.fontSize + 1),
+                                })
+                              }
+                              className="w-6 h-full flex items-center justify-center border-l hover:bg-black/5 dark:hover:bg-white/5 active:scale-95 transition-colors cursor-pointer shrink-0 font-bold text-xs"
+                              style={{ backgroundColor: 'var(--bg-card)', borderColor: 'var(--border-color)', color: 'var(--primary-accent)' }}
+                              title="Aumentar"
+                            >
+                              +
+                            </button>
+                          </div>
+                          <div
+                            className="flex items-center h-7 rounded-md border p-0.5 shrink-0"
+                            style={{ backgroundColor: 'var(--bg-card)', borderColor: 'var(--border-color)' }}
+                          >
+                            <span
+                              className="px-1.5 h-full text-[9px] font-bold rounded-sm flex items-center justify-center text-white"
+                              style={{ backgroundColor: 'var(--primary-accent)' }}
+                            >
+                              px
+                            </span>
+                          </div>
+                        </div>
+                      </div>
+                      <div className="space-y-1">
+                        <span className="text-[11px] font-semibold text-[var(--text-muted)]">Formato</span>
+                        <div className="flex items-center gap-0.5 h-7 p-0.5 rounded-md border border-[var(--border-color)] bg-[var(--bg-app)]">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              onUpdateElement(selectedElement.id, {
+                                fontWeight: Number(selectedElement.fontWeight) >= 700 ? 400 : 700,
+                              })
+                            }
+                            className={`flex-1 h-full rounded-sm text-[10px] font-bold transition-colors cursor-pointer ${
+                              Number(selectedElement.fontWeight) >= 700
+                                ? 'bg-[var(--primary-accent)] text-white'
+                                : 'text-[var(--text-muted)] hover:text-[var(--text-main)]'
+                            }`}
+                            title="Negrita"
+                          >
+                            B
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              onUpdateElement(selectedElement.id, {
+                                fontStyle: selectedElement.fontStyle === 'italic' ? 'normal' : 'italic',
+                              })
+                            }
+                            className={`flex-1 h-full rounded-sm text-[10px] italic font-serif transition-colors cursor-pointer ${
+                              selectedElement.fontStyle === 'italic'
+                                ? 'bg-[var(--primary-accent)] text-white'
+                                : 'text-[var(--text-muted)] hover:text-[var(--text-main)]'
+                            }`}
+                            title="Cursiva"
+                          >
+                            I
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              onUpdateElement(selectedElement.id, {
+                                textTransform: selectedElement.textTransform === 'uppercase' ? 'none' : 'uppercase',
+                              })
+                            }
+                            className={`flex-1 h-full rounded-sm text-[9px] font-bold transition-colors cursor-pointer ${
+                              selectedElement.textTransform === 'uppercase'
+                                ? 'bg-[var(--primary-accent)] text-white'
+                                : 'text-[var(--text-muted)] hover:text-[var(--text-main)]'
+                            }`}
+                            title="Mayúsculas"
+                          >
+                            AA
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                    <div className="grid grid-cols-2 gap-2">
+                      <div className="space-y-1">
+                        <span className="text-[11px] text-[var(--text-muted)]">Estilo fuente</span>
+                        <StylePickerPopover
+                          label=""
+                          elementType="text"
+                          styleConfig={{
+                            color: selectedElement.color,
+                            backgroundColor: (selectedElement as any).backgroundColor,
+                            borderColor: (selectedElement as any).borderColor,
+                            borderWidth: (selectedElement as any).borderWidth,
+                            borderStyle: (selectedElement as any).borderStyle,
+                            borderRadius: (selectedElement as any).borderRadius,
+                            shadowColor: (selectedElement as any).shadowColor,
+                            shadowBlur: (selectedElement as any).shadowBlur,
+                            shadowOffsetX: (selectedElement as any).shadowOffsetX,
+                            shadowOffsetY: (selectedElement as any).shadowOffsetY,
+                            textAboveBorder: (selectedElement as any).textAboveBorder,
+                          }}
+                          onChange={(updated) => {
+                            onUpdateElement(selectedElement.id, updated as any);
+                          }}
+                        />
+                      </div>
+                      <div
+                        className={`space-y-1 transition-opacity ${
+                          (selectedElement as any).boxMode === false ? 'opacity-40 pointer-events-none select-none' : ''
+                        }`}
+                        title={(selectedElement as any).boxMode === false ? 'Activa "Ajustar" en Posición y escala para editar el contenedor' : undefined}
+                      >
+                        <span className="text-[11px] text-[var(--text-muted)]">Estilo contenedor</span>
+                        <StylePickerPopover
+                          label=""
+                          elementType="container"
+                          styleConfig={{
+                            backgroundColor: (selectedElement as any).containerBackgroundColor,
+                            borderColor: (selectedElement as any).containerBorderColor,
+                            borderWidth: (selectedElement as any).containerBorderWidth,
+                            borderStyle: (selectedElement as any).containerBorderStyle,
+                            borderRadius: (selectedElement as any).containerBorderRadius,
+                            shadowColor: (selectedElement as any).containerShadowColor,
+                            shadowBlur: (selectedElement as any).containerShadowBlur,
+                            shadowOffsetX: (selectedElement as any).containerShadowOffsetX,
+                            shadowOffsetY: (selectedElement as any).containerShadowOffsetY,
+                          }}
+                          onChange={(updated) => {
+                            const mapped: Record<string, any> = {};
+                            if (updated.backgroundColor !== undefined) mapped.containerBackgroundColor = updated.backgroundColor;
+                            if (updated.borderColor !== undefined) mapped.containerBorderColor = updated.borderColor;
+                            if (updated.borderWidth !== undefined) mapped.containerBorderWidth = updated.borderWidth;
+                            if (updated.borderStyle !== undefined) mapped.containerBorderStyle = updated.borderStyle;
+                            if (updated.borderRadius !== undefined) mapped.containerBorderRadius = updated.borderRadius;
+                            if (updated.shadowColor !== undefined) mapped.containerShadowColor = updated.shadowColor;
+                            if (updated.shadowBlur !== undefined) mapped.containerShadowBlur = updated.shadowBlur;
+                            if (updated.shadowOffsetX !== undefined) mapped.containerShadowOffsetX = updated.shadowOffsetX;
+                            if (updated.shadowOffsetY !== undefined) mapped.containerShadowOffsetY = updated.shadowOffsetY;
+                            onUpdateElement(selectedElement.id, mapped as any);
+                          }}
+                        />
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-1.5">
+                      {(['left', 'center', 'right'] as const).map((align) => (
+                        <button
+                          key={align}
+                          type="button"
+                          onClick={() => onUpdateElement(selectedElement.id, { textAlign: align })}
+                          className={`flex-1 h-7 rounded border text-[11px] cursor-pointer ${
+                            selectedElement.textAlign === align
+                              ? 'border-[var(--primary-accent)] bg-[var(--primary-accent)]/15 text-[var(--primary-accent)]'
+                              : 'border-[var(--border-color)] text-[var(--text-muted)]'
+                          }`}
+                        >
+                          {align === 'left' ? 'Izq' : align === 'center' ? 'Centro' : 'Der'}
+                        </button>
+                      ))}
+                    </div>
+
+                    <label className="flex items-center gap-2 text-[11px] text-[var(--text-main)] cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={Boolean(selectedElement.foilGradient)}
+                        onChange={(e) =>
+                          onUpdateElement(selectedElement.id, { foilGradient: e.target.checked })
+                        }
+                        className="accent-[var(--primary-accent)] h-1.5 rounded-lg cursor-pointer"
+                      />
+                      Aplicar efecto foil dorado degradado
+                    </label>
+                    </div>
+                    )}
+                  </div>
+                )}
+
+                {/* Effects Accordion */}
+                <div className="rounded-xl border border-[var(--border-color)] bg-[var(--bg-app)]/50 overflow-hidden">
+                  <button
+                    type="button"
+                    onClick={() => toggleSection('effects')}
+                    className="w-full px-2.5 py-2 flex items-center justify-between text-left hover:bg-white/[0.02] cursor-pointer"
+                  >
+                    <span className="text-[11px] font-semibold uppercase tracking-wider text-[var(--primary-accent)]">
+                      Efectos y visibilidad
+                    </span>
+                    {openSections.effects ? (
+                      <ChevronDown className="w-3.5 h-3.5 text-[var(--text-muted)]" />
+                    ) : (
+                      <ChevronRight className="w-3.5 h-3.5 text-[var(--text-muted)]" />
+                    )}
+                  </button>
+                  {openSections.effects && (
+                  <div className="px-2 pb-2.5 space-y-2 border-t border-[var(--border-color)]/60 pt-2">
                   {/* Parallax Depth (-200 to +150) */}
                   <div className="pt-1 space-y-1.5">
                     <div className="flex items-center justify-between text-[11px]">
@@ -333,102 +697,9 @@ export function InspectorPanel({
                       className="w-full accent-[var(--primary-accent)] h-1.5 rounded-lg cursor-pointer cursor-pointer"
                     />
                   </div>
-                </div>
-
-                {/* TEXT SPECIFIC */}
-                {selectedElement.type === 'text' && (
-                  <div className="space-y-3 pt-3 border-t border-[var(--border-color)]">
-                    <p className="text-[11px] font-medium text-[var(--primary-accent)]">Tipografía y texto</p>
-                    <textarea
-                      rows={3}
-                      value={selectedElement.content}
-                      onChange={(e) =>
-                        onUpdateElement(selectedElement.id, { content: e.target.value })
-                      }
-                      className="w-full p-2.5 rounded bg-[#0c1110] border border-[var(--border-color)] text-[var(--text-main)] focus:outline-none focus:border-[var(--primary-accent)] resize-y"
-                    />
-                    <label className="block space-y-1">
-                      <span className="text-[11px] text-[var(--text-muted)]">Fuente</span>
-                      <select
-                        value={selectedElement.fontFamily}
-                        onChange={(e) =>
-                          onUpdateElement(selectedElement.id, {
-                            fontFamily: e.target.value as FontFamilyKey,
-                          })
-                        }
-                        className="w-full h-8 px-2 rounded bg-[#0c1110] border border-[var(--border-color)] text-[var(--text-main)] focus:outline-none focus:border-[var(--primary-accent)]"
-                      >
-                        {FONT_OPTIONS.map((f) => (
-                          <option key={f} value={f}>
-                            {f}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
-                    <div className="grid grid-cols-2 gap-2">
-                      <label className="space-y-1">
-                        <span className="text-[11px] text-[var(--text-muted)]">Tamaño (px)</span>
-                        <input
-                          type="number"
-                          min={9}
-                          max={200}
-                          value={selectedElement.fontSize}
-                          onChange={(e) =>
-                            onUpdateElement(selectedElement.id, {
-                              fontSize: Number(e.target.value),
-                            })
-                          }
-                          className="w-full h-8 px-2 rounded bg-[#0c1110] border border-[var(--border-color)] text-[var(--text-main)] font-mono tabular-nums focus:outline-none focus:border-[var(--primary-accent)]"
-                        />
-                      </label>
-                      <label className="space-y-1">
-                        <span className="text-[11px] text-[var(--text-muted)]">Color</span>
-                        <div className="flex items-center gap-1.5 h-8 px-1.5 rounded bg-[#0c1110] border border-[var(--border-color)]">
-                          <input
-                            type="color"
-                            value={selectedElement.color}
-                            onChange={(e) =>
-                              onUpdateElement(selectedElement.id, { color: e.target.value })
-                            }
-                            className="w-5 h-5 bg-transparent border-0 cursor-pointer"
-                          />
-                          <span className="text-[10px] font-mono text-[var(--text-main)] truncate">
-                            {selectedElement.color}
-                          </span>
-                        </div>
-                      </label>
-                    </div>
-
-                    <div className="flex items-center gap-1.5">
-                      {(['left', 'center', 'right'] as const).map((align) => (
-                        <button
-                          key={align}
-                          type="button"
-                          onClick={() => onUpdateElement(selectedElement.id, { textAlign: align })}
-                          className={`flex-1 h-7 rounded border text-[11px] cursor-pointer ${
-                            selectedElement.textAlign === align
-                              ? 'border-[var(--primary-accent)] bg-[var(--primary-accent)]/15 text-[var(--primary-accent)]'
-                              : 'border-[var(--border-color)] text-[var(--text-muted)]'
-                          }`}
-                        >
-                          {align === 'left' ? 'Izq' : align === 'center' ? 'Centro' : 'Der'}
-                        </button>
-                      ))}
-                    </div>
-
-                    <label className="flex items-center gap-2 text-[11px] text-[var(--text-main)] cursor-pointer">
-                      <input
-                        type="checkbox"
-                        checked={Boolean(selectedElement.foilGradient)}
-                        onChange={(e) =>
-                          onUpdateElement(selectedElement.id, { foilGradient: e.target.checked })
-                        }
-                        className="accent-[var(--primary-accent)] h-1.5 rounded-lg cursor-pointer"
-                      />
-                      Aplicar efecto foil dorado degradado
-                    </label>
                   </div>
-                )}
+                  )}
+                </div>
 
                 {/* ORNAMENT SPECIFIC */}
                 {selectedElement.type === 'svg_ornament' && (

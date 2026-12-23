@@ -10,6 +10,10 @@ use App\Http\Controllers\InvitationController;
 
 // Rutas públicas
 Route::get('/public/invitations/{invitation}', [InvitationController::class, 'showPublic']);
+Route::get('/rawayana/funciones', [\App\Http\Controllers\RawayanaController::class, 'funciones']);
+Route::get('/rawayana/discover', [\App\Http\Controllers\RawayanaController::class, 'discover']);
+Route::get('/rawayana/mapa/{id}', [\App\Http\Controllers\RawayanaController::class, 'mapa']);
+Route::get('/rawayana/reservas/{funcionId}', [\App\Http\Controllers\RawayanaController::class, 'reservas']);
 
 Route::middleware('auth:sanctum')->group(function () {
     Route::get('/user', function (Request $request) {

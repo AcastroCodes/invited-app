@@ -1,0 +1,59 @@
+====================================================================
+RAWAYANA 2027 - TICKETMUNDO (ESTADIO MONUMENTAL SIMÓN BOLÍVAR)
+Información de estructura, enlaces, zonas y flujo para zona HIGH
+====================================================================
+
+1. URL DE PRESELECCIÓN (FUNCIÓN 1 - VIE 02 ABR 08:00 HRS)
+--------------------------------------------------------------------
+https://ticketsve.ticketmundo.com.ve/event/preselection/3274?host=8df4279c2d0c8b897818882aa90e5065f0e605ab
+
+Nota: El parámetro `3274` corresponde al ID de la función/evento (por ejemplo, la 5ta función tenía ID `3292`), y `host` es el token de sesión de la fila virtual.
+
+2. ZONAS EN EL MAPA SVG (UBICACIÓN DE HIGH)
+--------------------------------------------------------------------
+- HIGH ($31 en la landing) -> Color AZUL en el mapa SVG:
+  Zonas: Z - 401 hasta Z - 430 (parte superior/alta del estadio).
+
+Otras zonas del mapa:
+- Dame un Break ($55) -> Verde: Z - 301 a Z - 330
+- Conga / Playa Pantaleta ($99) -> Vinotinto (centro)
+- Coronando ($179) -> Amarillo: Z - 110 a Z - 119, Z - 100 A..E
+- Bendito ($221) -> Rojo: Z - 101 a Z - 132
+- Palcos / VIP -> Gris: PALCOS, VIP 1-1..1-3, VIP A, VIP 2-1..2-4, VIP 3-1..3-4, VIP B, VIP 4-1..4-5, VIP C-1..C-4, Z-133..Z-135
+
+3. FLUJO PARA COMPRAR RÁPIDO EN HIGH
+--------------------------------------------------------------------
+1) Al entrar desde la fila virtual, la página carga el mapa SVG desde:
+   https://cdn.ticketmundo.live/ztest-mapa/<EVENT_ID>.xml
+2) Haz clic directamente en cualquiera de las zonas AZULES (Z - 401 a Z - 430) que no esté deshabilitada.
+3) Al hacer clic en una zona habilitada, se abre el iframe del mapa de butacas:
+   SimPPMap.html?minimap=0&rsv_srv=1&dev=0&id=<zoneId>&distribucion=<distId>&lg=es&conv=948.46
+4) Selecciona tus 4 asientos disponibles y luego haz clic en el botón "Comprar Entradas" para pasar al checkout/pago.
+
+4. ENDPOINTS / APIS DETECTADOS EN RED
+--------------------------------------------------------------------
+- GET https://api.ticketmundo.com/api/Eventoskin/3274/es
+- GET https://api.ticketmundo.com/api/FuncionSkin/3274/es
+- GET https://api.ticketmundo.com/api/preventa/evento/3274/estado
+- GET https://cdn.ticketmundo.live/ztest-mapa/3274.xml
+- GET https://api.ticketmundo.com/api/configuracion/ObtenerConfigSkin/ticketsve.ticketmundo.com.ve
+- GET https://ticketmundoblob.blob.core.windows.net/dolar/data-rate.json
+- GET https://throttle.ticketmundo.live/api/throttle?host=8df4279c2d0c8b897818882aa90e5065f0e605ab&perform=1&resource=rawayana01
+- POST https://throttle.ticketmundo.live/api/throttle/heartbeat
+
+5. DETALLE COMPLETO DE PETICIONES DE RED (XHR/FETCH/SCRIPTS)
+--------------------------------------------------------------------
+- GET https://ticketsve.ticketmundo.com.ve/event/preselection/3274?host=... [200] -> Documento principal
+- GET https://ticketsve.ticketmundo.com.ve/assets/index-ab00d7f5.js [304] -> Bundle JS principal de la app
+- GET https://api.ticketmundo.com/api/Eventoskin/3274/es [200] -> Datos del evento
+- GET https://api.ticketmundo.com/api/FuncionSkin/3274/es [200] -> Datos de la función y zonas
+- GET https://api.ticketmundo.com/api/preventa/evento/3274/estado [200] -> Estado de preventa del evento
+- GET https://cdn.ticketmundo.live/ztest-mapa/3274.xml [200] -> Mapa SVG/XML del estadio (.sectionZoneSvg)
+- GET https://api.ticketmundo.com/api/configuracion/ObtenerConfigSkin/ticketsve.ticketmundo.com.ve [200] -> Config del skin
+- GET https://ticketmundoblob.blob.core.windows.net/dolar/data-rate.json [200/304] -> Tasa de cambio
+- GET https://throttle.ticketmundo.live/api/throttle?host=...&perform=1&resource=rawayana01 [200] -> Validación de turno
+- POST https://throttle.ticketmundo.live/api/throttle/heartbeat [200] -> Heartbeat de sesión
+- GET https://cdn.lukapay.io/v2.5/dist/luka.v2.5.min.js#v2 [304] -> SDK de pasarela de pago LukaPay
+
+URL exacta del iframe de butacas al hacer clic en una zona (.sectionZoneSvg sin clase disabled):
+https://ticketmundo.sfo2.cdn.digitaloceanspaces.com/SimPPMap.html?minimap=0&rsv_srv=1&dev=0&id=<zoneId>&distribucion=<distId>&lg=es&conv=948.46

@@ -872,6 +872,9 @@ export function InvitationEditor({
           onTabChange={setInspectorTab}
           onUpdateElement={updateElement}
           onDeleteElement={deleteElement}
+          onFocusElement={(el) => {
+            window.dispatchEvent(new CustomEvent('editor-focus-element', { detail: { id: el.id } }));
+          }}
           onUpdateCamera={updateCamera}
           onUpdateAllCameras={updateAllCameras}
           onUpdateSceneHoldMs={updateSceneHoldMs}

@@ -44,6 +44,30 @@ export function EditorCanvas({
   const containerRef = useRef<HTMLDivElement | null>(null);
   const frameRef = useRef<HTMLDivElement | null>(null);
   const [zoomMode, setZoomMode] = useState<'fit' | '75' | '100' | 'custom'>('fit');
+
+  useEffect(() => {
+    const onFocus = (e: Event) => {
+      const id = (e as CustomEvent)?.detail?.id;
+      setZoomMode('100');
+      if (id) {
+        setTimeout(() => {
+          const node = document.querySelector(`[data-element-id="${id}"]`);
+          node?.scrollIntoView({ behavior: 'smooth', block: 'center', inline: 'center' });
+        }, 80);
+      }
+    };
+    window.addEventListener('editor-focus-element', onFocus);
+    return () => window.removeEventListener('editor-focus-element', onFocus);
+  }, []);
+
+  useEffect(() => {
+    if (zoomMode === 'fit' || !selectedElementId) return;
+    const timer = setTimeout(() => {
+      const node = document.querySelector(`[data-element-id="${selectedElementId}"]`);
+      node?.scrollIntoView({ behavior: 'smooth', block: 'center', inline: 'center' });
+    }, 60);
+    return () => clearTimeout(timer);
+  }, [selectedElementId, zoomMode]);
   const [customZoomPct, setCustomZoomPct] = useState<number>(75);
   const [fitScale, setFitScale] = useState(0.76);
   const [showSafeAreas, setShowSafeAreas] = useState(true);
@@ -163,7 +187,7 @@ export function EditorCanvas({
   return (
     <div
       ref={containerRef}
-      className="relative flex-1 flex flex-col items-center justify-center overflow-hidden bg-[#0b0f0e]"
+      className="relative flex-1 flex flex-col overflow-hidden bg-[#0b0f0e]"
       onPointerMove={handleCanvasPointerMove}
       onPointerUp={handleCanvasPointerUp}
       onPointerLeave={() => {
@@ -172,11 +196,12 @@ export function EditorCanvas({
       }}
       onClick={handleBackgroundClick}
     >
-      {/* Quiet Canvas Toolbar */}
-      <div
-        className="absolute top-3 left-1/2 -translate-x-1/2 z-30 flex items-center gap-1 px-2 py-1 rounded-md border border-[#d9c078]/15 bg-[#121917]/95 backdrop-blur-md text-[11px]"
-        onClick={(e) => e.stopPropagation()}
-      >
+      {/* Quiet Canvas Toolbar (Arriba fijo) */}
+      <div className="shrink-0 pt-2.5 pb-1.5 z-30 flex justify-center">
+        <div
+          className="h-9 flex items-center gap-1 px-2 py-1 rounded-md border border-[#d9c078]/15 bg-[#121917]/95 backdrop-blur-md text-[11px] shrink-0"
+          onClick={(e) => e.stopPropagation()}
+        >
         <span className="px-2 text-[#9eb0a9] tabular-nums whitespace-nowrap">
           1080 × 1920
         </span>
@@ -284,9 +309,16 @@ export function EditorCanvas({
             </button>
           </div>
         </div>
+        </div>
       </div>
 
-      {/* Subtle ambient background dots */}
+      {/* Centro: Área con scroll y zoom solo para la invitación */}
+      <div
+        className={`flex-1 min-h-0 w-full flex relative p-4 ${
+          zoomMode === 'fit' ? 'overflow-hidden items-center justify-center' : 'overflow-auto'
+        }`}
+      >
+        {/* Subtle ambient background dots */}
       <div
         className="pointer-events-none absolute inset-0 opacity-20"
         style={{
@@ -420,9 +452,10 @@ export function EditorCanvas({
           ))}
         </div>
       </div>
+      </div>
 
-      {/* Bottom Scale Caption */}
-      <div className="absolute bottom-2.5 left-1/2 -translate-x-1/2 text-[11px] text-[#8ca098] tabular-nums whitespace-nowrap pointer-events-none">
+      {/* Bottom Scale Caption (Abajo fijo) */}
+      <div className="shrink-0 py-2 text-center text-[11px] text-[#8ca098] tabular-nums whitespace-nowrap pointer-events-none z-20">
         {scene.name} · Escala {Math.round(activeScale * 100)}% · Arrastra cualquier elemento para reposicionar
       </div>
     </div>
