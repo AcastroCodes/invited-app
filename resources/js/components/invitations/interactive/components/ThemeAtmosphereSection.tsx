@@ -1,6 +1,8 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ColorPickerPopover } from '../../../ColorPickerPopover';
-import { Check, Palette, Upload, X } from 'lucide-react';
+import { PaletteBuilderModal } from './PaletteBuilderModal';
+import { Check, Edit3, Palette, Plus, Trash2, Upload, X } from 'lucide-react';
+import api from '../../../../lib/api';
 import { THEME_PRESETS } from '../data/defaultInvitation';
 import { invitationApi } from '../lib/apiClient';
 import {
@@ -61,6 +63,40 @@ export function ThemeAtmosphereSection({
   const [bgVideoNote, setBgVideoNote] = useState<string | null>(null);
   const [appliedElementsNotice, setAppliedElementsNotice] = useState(false);
   const [showCustomColors, setShowCustomColors] = useState(theme.presetId === 'custom');
+  const [showPaletteModal, setShowPaletteModal] = useState(false);
+  const [editingPalette, setEditingPalette] = useState<(typeof THEME_PRESETS)[number] | null>(null);
+  const [newPaletteName, setNewPaletteName] = useState('');
+  const [customPalettes, setCustomPalettes] = useState<any[]>([]);
+
+  useEffect(() => {
+    api
+      .get('/invitation-palettes')
+      .then((res) => {
+        const rows = res.data?.data || [];
+        setCustomPalettes(
+          rows.map((r: any) => ({
+            ...(r.config || {}),
+            presetId: `db-${r.id}`,
+            dbId: r.id,
+            name: r.name,
+          }))
+        );
+      })
+      .catch(() => {});
+  }, []);
+
+  const handleAddPalette = () => {
+    const name = newPaletteName.trim() || `Mi paleta ${customPalettes.length + 1}`;
+    const id = `custom-${Date.now().toString(36)}`;
+    const nextItem = {
+      ...theme,
+      presetId: id as any,
+      name,
+    };
+    saveCustomPalettes([...customPalettes, nextItem as any]);
+    onUpdateTheme({ presetId: id as any, name });
+    setNewPaletteName('');
+  };
 
   const currentStyle: BackgroundStyle = theme.backgroundStyle ?? 'radial';
   const currentGlow =
@@ -137,10 +173,10 @@ export function ThemeAtmosphereSection({
 
   return (
     <>
-      {/* Presets Grid */}
+      {/* Paleta (Lista + Agregar paleta) */}
       <div className="space-y-2.5 pt-3 border-t border-[var(--border-color)]">
         <div className="flex items-center justify-between">
-          <p className="text-[11px] font-medium text-[var(--primary-accent)]">Paleta y atmósfera</p>
+          <p className="text-[11px] font-medium text-[var(--primary-accent)]">Paleta</p>
           <button
             type="button"
             onClick={() => setShowCustomColors((v) => !v)}
@@ -155,22 +191,69 @@ export function ThemeAtmosphereSection({
           </button>
         </div>
 
-        <div className="grid grid-cols-3 gap-1.5">
-          {THEME_PRESETS.map((preset) => {
+        <div className="flex items-center gap-1.5">
+          <input
+            type="text"
+            value={newPaletteName}
+            onChange={(e) => setNewPaletteName(e.target.value)}
+            placeholder="Nombre de nueva paleta..."
+            className="flex-1 h-7 px-2 rounded bg-[var(--bg-app)] border border-[var(--border-color)] text-[var(--text-main)] text-[11px] focus:outline-none focus:border-[var(--primary-accent)]"
+          />
+          <button
+            type="button"
+            onClick={() => setShowPaletteModal(true)}
+            className="h-7 px-2.5 rounded bg-[var(--primary-accent)] text-white text-[10px] font-semibold flex items-center gap-1 shrink-0 cursor-pointer hover:opacity-90"
+            title="Crear nueva paleta personalizada"
+          >
+            <Plus className="w-3 h-3" />
+            Agregar
+          </button>
+        </div>
+
+        <div className="grid grid-cols-3 gap-1.5 max-h-56 overflow-y-auto studio-scroll pr-0.5">
+          {[...THEME_PRESETS, ...customPalettes].map((preset) => {
             const isSelected = theme.presetId === preset.presetId;
+            const isCustomItem = String(preset.presetId).startsWith('custom-');
             return (
-              <button
+              <div
                 key={preset.presetId}
-                type="button"
-                onClick={() =>
+                onMouseEnter={(e) => {
+                  const vid = e.currentTarget.querySelector('video');
+                  if (vid) void vid.play().catch(() => {});
+                }}
+                onMouseLeave={(e) => {
+                  if (!isSelected) {
+                    const vid = e.currentTarget.querySelector('video');
+                    if (vid) vid.pause();
+                  }
+                }}
+                onClick={(e) => {
+                  e.currentTarget.parentElement?.querySelectorAll('video').forEach((v) => v.pause());
+                  const vid = e.currentTarget.querySelector('video');
+                  if (vid) void vid.play().catch(() => {});
+                  e.currentTarget.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'nearest' });
                   onUpdateTheme({
                     presetId: preset.presetId,
                     name: preset.name,
                     backgroundColor: preset.backgroundColor,
                     backgroundGlowColor: preset.backgroundGlowColor,
                     backgroundStyle: preset.backgroundStyle ?? 'radial',
-                    backgroundGradient: preset.backgroundGradient,
+                    backgroundGradient: preset.backgroundGradient ?? 'none',
                     backgroundImageUrl: undefined,
+                    backgroundVideoUrl:
+                      (preset as any).backgroundVideoEnabled === false
+                        ? undefined
+                        : (preset as any).backgroundVideoUrl || undefined,
+                    backgroundVideoEnabled: (preset as any).backgroundVideoEnabled ?? true,
+                    backgroundVideoOpacity: (preset as any).backgroundVideoOpacity ?? 100,
+                    backgroundVideoBlur: (preset as any).backgroundVideoBlur ?? 0,
+                    backgroundImageOpacity:
+                      (preset as any).backgroundVideoOpacity ??
+                      (preset as any).backgroundImageOpacity ??
+                      100,
+                    backgroundImageBlur: (preset as any).backgroundImageBlur ?? (preset as any).backgroundVideoBlur ?? 0,
+                    backgroundVideoChromaEnabled: (preset as any).backgroundVideoChromaEnabled ?? false,
+                    backgroundVideoChromaColor: (preset as any).backgroundVideoChromaColor ?? '#00ff00',
                     texturePreset: preset.texturePreset ?? 'none',
                     ambientGlowOpacity: preset.ambientGlowOpacity ?? 55,
                     vignetteOpacity: preset.vignetteOpacity,
@@ -182,25 +265,42 @@ export function ThemeAtmosphereSection({
                     particleDensity: preset.particleDensity,
                     particleSpeed: preset.particleSpeed,
                     parallaxStrength: preset.parallaxStrength,
-                  })
-                }
+                    typography: (preset as any).typography,
+                    buttons: (preset as any).buttons,
+                  });
+                  setTimeout(() => onApplyColorsToElements?.(), 0);
+                }}
                 title={preset.name}
-                className={`p-1.5 rounded border text-left transition-colors cursor-pointer ${
+                className={`group p-1.5 rounded border flex flex-col gap-1 transition-colors cursor-pointer relative ${
                   isSelected
                     ? 'border-[var(--primary-accent)] bg-[var(--primary-accent)]/15'
-                    : 'border-[var(--border-color)] hover:border-[var(--primary-accent)]/40 bg-[#0c1110]'
+                    : 'border-[var(--border-color)] hover:border-[var(--primary-accent)]/40 bg-[var(--bg-app)]'
                 }`}
               >
                 <div
-                  className="h-6 w-full rounded-sm mb-1 ring-1 ring-white/10 relative overflow-hidden"
+                  className="h-6 w-full rounded-sm ring-1 ring-white/10 relative overflow-hidden"
                   style={{
                     backgroundColor: preset.backgroundColor,
                     backgroundImage:
-                      preset.backgroundGradient !== 'none'
-                        ? preset.backgroundGradient
-                        : undefined,
+                      preset.backgroundStyle === 'radial' && preset.backgroundGlowColor
+                        ? `radial-gradient(circle at 50% 35%, ${preset.backgroundGlowColor} 0%, ${preset.backgroundColor} 85%)`
+                        : preset.backgroundStyle === 'linear' && preset.backgroundGlowColor
+                          ? `linear-gradient(160deg, ${preset.backgroundGlowColor} 0%, ${preset.backgroundColor} 85%)`
+                          : preset.backgroundGradient !== 'none'
+                            ? preset.backgroundGradient
+                            : undefined,
                   }}
                 >
+                  {(preset as any).backgroundVideoUrl && (preset as any).backgroundVideoEnabled !== false && (
+                    <video
+                      src={(preset as any).backgroundVideoUrl}
+                      muted
+                      loop
+                      playsInline
+                      autoPlay={isSelected}
+                      className="absolute inset-0 w-full h-full object-cover pointer-events-none"
+                    />
+                  )}
                   <div className="absolute bottom-1 right-1 flex items-center -space-x-1">
                     <span
                       className="w-2.5 h-2.5 rounded-full ring-1 ring-black/25"
@@ -212,10 +312,45 @@ export function ThemeAtmosphereSection({
                     />
                   </div>
                 </div>
-                <span className="text-[10px] text-[#e5dcc6] block truncate leading-tight">
-                  {preset.name}
-                </span>
-              </button>
+                <div className="flex items-center justify-between gap-1">
+                  <span className="text-[10px] font-medium text-[var(--text-main)] truncate flex-1 min-w-0">
+                    {preset.name}
+                  </span>
+                  <div className="flex items-center gap-0.5 shrink-0">
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setEditingPalette(preset);
+                        setShowPaletteModal(true);
+                      }}
+                      className="p-0.5 rounded text-[var(--text-muted)] hover:text-[var(--primary-accent)] cursor-pointer"
+                      title="Editar paleta"
+                    >
+                      <Edit3 className="w-2.5 h-2.5" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={async (e) => {
+                        e.stopPropagation();
+                        const dbId = (preset as any).dbId;
+                        if (dbId) {
+                          try {
+                            await api.delete(`/invitation-palettes/${dbId}`);
+                          } catch {
+                            // ignore
+                          }
+                        }
+                        setCustomPalettes((prev) => prev.filter((p) => p.presetId !== preset.presetId));
+                      }}
+                      className="p-0.5 rounded text-[var(--text-muted)] hover:text-rose-400 cursor-pointer"
+                      title="Eliminar paleta"
+                    >
+                      <Trash2 className="w-2.5 h-2.5" />
+                    </button>
+                  </div>
+                </div>
+              </div>
             );
           })}
         </div>
@@ -842,6 +977,54 @@ export function ThemeAtmosphereSection({
           )}
         </div>
       </div>
+
+      {showPaletteModal && (
+        <PaletteBuilderModal
+          initialTheme={editingPalette ? { ...theme, ...editingPalette } : theme}
+          initialName={editingPalette ? editingPalette.name : newPaletteName}
+          onClose={() => {
+            setShowPaletteModal(false);
+            setEditingPalette(null);
+          }}
+          onSave={async (name, patch) => {
+            const fullConfig = { ...theme, ...patch, name };
+            const dbId = (editingPalette as any)?.dbId;
+            if (editingPalette && dbId) {
+              try {
+                const res = await api.put(`/invitation-palettes/${dbId}`, { name, config: fullConfig });
+                const saved = res.data?.data;
+                setCustomPalettes((prev) =>
+                  prev.map((p) =>
+                    p.presetId === editingPalette.presetId
+                      ? { ...(saved?.config || fullConfig), presetId: `db-${dbId}`, dbId, name }
+                      : p
+                  )
+                );
+              } catch {
+                // ignore
+              }
+              onUpdateTheme({ ...patch, presetId: editingPalette.presetId as any, name });
+            } else {
+              try {
+                const res = await api.post('/invitation-palettes', { name, config: fullConfig });
+                const saved = res.data?.data;
+                const newDbId = saved?.id;
+                const presetId = newDbId ? `db-${newDbId}` : `custom-${Date.now().toString(36)}`;
+                setCustomPalettes((prev) => [
+                  ...prev,
+                  { ...(saved?.config || fullConfig), presetId, dbId: newDbId, name },
+                ]);
+                onUpdateTheme({ ...patch, presetId: presetId as any, name });
+              } catch {
+                onUpdateTheme({ ...patch, name });
+              }
+            }
+            setNewPaletteName('');
+            setEditingPalette(null);
+            setShowPaletteModal(false);
+          }}
+        />
+      )}
     </>
   );
 }

@@ -22,6 +22,7 @@ export default defineConfig(({ mode }) => {
         ],
         server: {
             host: '0.0.0.0',
+            origin: 'https://localhost:5173',
             https: true,
             cors: true,
             strictPort: false,

@@ -106,7 +106,7 @@ export function resolveBackgroundStyles(
       : undefined;
 
   const videoUrl =
-    style === 'video'
+    style === 'video' || ((theme as any).backgroundVideoEnabled !== false && Boolean(override?.backgroundVideoUrl || theme.backgroundVideoUrl))
       ? override?.backgroundVideoUrl || theme.backgroundVideoUrl
       : undefined;
 

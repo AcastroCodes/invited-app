@@ -86,6 +86,7 @@ export default function InvitationViewer() {
   const { id: paramId, invitationId: paramInvId } = useParams<{ id?: string; invitationId?: string }>();
   const targetInvId = paramInvId || paramId;
   const [interactiveData, setInteractiveData] = useState<any>(null);
+  const [partnerInfo, setPartnerInfo] = useState<any>(null);
   const [interactiveChecked, setInteractiveChecked] = useState(false);
 
   useEffect(() => {
@@ -96,7 +97,10 @@ export default function InvitationViewer() {
     api
       .get(`/public/invitations/${targetInvId}`)
       .then((res) => {
-        const inv = res.data?.invitation || res.data;
+        const inv = res.data?.data || res.data?.invitation || res.data;
+        if (inv?.event?.partner) {
+          setPartnerInfo(inv.event.partner);
+        }
         let parsed = inv?.content;
         if (typeof parsed === 'string') {
           try {
@@ -124,12 +128,45 @@ export default function InvitationViewer() {
   }
 
   if (interactiveData) {
+    const partnerLogoUrl =
+      partnerInfo?.logo_url || (partnerInfo?.logo ? `/storage/${partnerInfo.logo}` : undefined);
+    const isMobileDevice = /Android|iPhone|iPad|iPod|webOS|BlackBerry|IEMobile|Opera Mini/i.test(
+      navigator.userAgent
+    );
+    if (isMobileDevice) {
+      return (
+        <div className="w-full h-[100dvh] overflow-hidden bg-slate-950">
+          <InteractiveViewer invitation={interactiveData} embedded={true} partnerLogoUrl={partnerLogoUrl} />
+        </div>
+      );
+    }
+    const bgCol = interactiveData?.theme?.backgroundColor || '#0a120f';
+    const glowCol = interactiveData?.theme?.backgroundGlowColor || interactiveData?.theme?.accentColor || '#1b2e26';
     return (
-      <div className="w-full h-[100dvh] overflow-hidden bg-slate-950">
-        <InteractiveViewer invitation={interactiveData} />
+      <div
+        className="relative w-full h-[100dvh] overflow-hidden flex items-center justify-center p-2"
+        style={{
+          backgroundColor: bgCol,
+          backgroundImage: `radial-gradient(circle at 50% 35%, ${glowCol}55 0%, ${bgCol} 80%)`,
+        }}
+      >
+        <div
+          className="rounded-xl overflow-hidden shadow-[0_25px_70px_rgba(0,0,0,0.75)] ring-1 ring-white/15 shrink-0"
+          style={{
+            height: 'min(95dvh, 980px)',
+            width: 'calc(min(95dvh, 980px) * 9 / 16)',
+          }}
+        >
+          <InteractiveViewer invitation={interactiveData} embedded={true} partnerLogoUrl={partnerLogoUrl} />
+        </div>
       </div>
     );
   }
+
+  return <LegacyInvitationViewer />;
+}
+
+function LegacyInvitationViewer() {
   const { id } = useParams<{ id: string }>();
   const [invitation, setInvitation] = useState<any>(null);
   const [loading, setLoading] = useState(true);
@@ -148,7 +185,10 @@ export default function InvitationViewer() {
 
   useEffect(() => {
     const checkOrientation = () => {
-      const isLandscapeOrientation = window.innerWidth > window.innerHeight && window.innerHeight < 900;
+      const isMobile =
+        /Android|iPhone|iPad|iPod/i.test(navigator.userAgent) ||
+        ('ontouchstart' in window && window.innerWidth < 1024);
+      const isLandscapeOrientation = isMobile && window.innerWidth > window.innerHeight && window.innerHeight < 900;
       setIsLandscape(isLandscapeOrientation);
     };
 

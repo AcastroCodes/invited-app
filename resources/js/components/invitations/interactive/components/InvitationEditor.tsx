@@ -405,10 +405,57 @@ export function InvitationEditor({
   };
 
   const applyColorsToElements = () => {
-    onChangeInvitation((prev) => ({
-      ...prev,
-      scenes: applyThemeColorsToElements(prev.scenes, prev.theme),
-    }));
+    onChangeInvitation((prev) => {
+      let nextScenes = applyThemeColorsToElements(prev.scenes, prev.theme);
+      const typo = (prev.theme as any).typography;
+      const btns = (prev.theme as any).buttons;
+      if (typo || btns) {
+        nextScenes = nextScenes.map((scene) => ({
+          ...scene,
+          elements: scene.elements.map((el) => {
+            if (el.type === 'text' && typo) {
+              const role =
+                el.fontSize >= 26
+                  ? typo.title
+                  : el.textTransform === 'uppercase'
+                    ? typo.subtitle
+                    : typo.content;
+              if (role) {
+                return {
+                  ...el,
+                  color: role.color || el.color,
+                  foilGradient: false,
+                  fontFamily: role.fontFamily || el.fontFamily,
+                  fontWeight: role.bold ? 700 : 400,
+                  fontStyle: role.italic ? 'italic' : 'normal',
+                  textTransform: role.uppercase ? 'uppercase' : 'none',
+                  borderWidth: role.borderWidth,
+                  borderColor: role.borderColor,
+                  textAboveBorder: role.textAboveBorder,
+                  shadowBlur: role.shadowBlur,
+                  shadowColor: role.shadowColor,
+                  shadowOffsetX: role.shadowOffsetX,
+                  shadowOffsetY: role.shadowOffsetY,
+                } as any;
+              }
+            }
+            if (el.type === 'button' && (btns?.normal || typo?.button)) {
+              return {
+                ...el,
+                ...(btns?.normal
+                  ? { backgroundColor: btns.normal.bg, color: btns.normal.text }
+                  : {}),
+                ...(typo?.button
+                  ? { fontFamily: typo.button.fontFamily || (el as any).fontFamily }
+                  : {}),
+              } as any;
+            }
+            return el;
+          }),
+        }));
+      }
+      return { ...prev, scenes: nextScenes };
+    });
   };
 
   const toggleSceneVisibility = (sceneIndex: number) => {

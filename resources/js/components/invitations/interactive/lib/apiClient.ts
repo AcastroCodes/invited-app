@@ -1,4 +1,5 @@
 import { DEFAULT_INVITATION } from '../data/defaultInvitation';
+import api from '../../../../lib/api';
 import type {
   InvitationSchema,
   OfflineQueueItem,
@@ -567,6 +568,14 @@ export class InvitationApiClient {
     writeJson(STORAGE_KEYS.invitation, seed);
     this.clearQueueByKind('save_invitation');
     return seed;
+  }
+  public async uploadMedia(file: File): Promise<{ url: string }> {
+    const formData = new FormData();
+    formData.append('file', file);
+    const res = await api.post('/interactive-media', formData, {
+      headers: { 'Content-Type': 'multipart/form-data' },
+    });
+    return { url: res.data?.url || '' };
   }
 }
 

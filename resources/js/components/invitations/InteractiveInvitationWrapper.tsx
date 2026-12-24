@@ -25,14 +25,14 @@ export default function InteractiveInvitationWrapper({ eventId, invitationId }: 
     let mounted = true;
     setLoading(true);
     Promise.all([
-      api.get(`/events/${eventId}/invitations/${invitationId}`),
+      api.get(`/invitations/${invitationId}`),
       api.get(`/events/${eventId}`).catch(() => ({ data: null })),
     ])
       .then(([invRes, evRes]) => {
         if (!mounted) return;
         const ev = evRes?.data?.event || evRes?.data;
         if (ev) setEventInfo(ev);
-        const inv = invRes.data?.invitation || invRes.data;
+        const inv = invRes.data?.data || invRes.data?.invitation || invRes.data;
         if (inv?.title) setTitle(inv.title);
         let parsed = inv?.content;
         if (typeof parsed === 'string') {
@@ -64,8 +64,8 @@ export default function InteractiveInvitationWrapper({ eventId, invitationId }: 
     setSaveStatus('saving');
     setStatusMessage('Guardando en servidor...');
     try {
-      await api.put(`/events/${eventId}/invitations/${invitationId}`, {
-        content: JSON.stringify(payload),
+      await api.put(`/invitations/${invitationId}`, {
+        content: payload,
       });
       setSaveStatus('saved');
       setStatusMessage('Guardado');
@@ -220,7 +220,7 @@ export default function InteractiveInvitationWrapper({ eventId, invitationId }: 
           onSave={() => handleSave()}
           onPreview={() => {
             const base = window.location.pathname.startsWith('/invited') ? '/invited' : '';
-            window.open(`${base}/invitations/${invitationId}`, '_blank');
+            window.open(`${base}/v/${invitationId}`, '_blank', 'noopener,noreferrer');
           }}
           onResetDefault={() => {
             setInvitation(DEFAULT_INVITATION);

@@ -16,6 +16,41 @@ Route::get('/rawayana/mapa/{id}', [\App\Http\Controllers\RawayanaController::cla
 Route::get('/rawayana/reservas/{funcionId}', [\App\Http\Controllers\RawayanaController::class, 'reservas']);
 
 Route::middleware('auth:sanctum')->group(function () {
+    Route::post('/interactive-media', function (Request $request) {
+        $request->validate([
+            'file' => 'required|file|max:51200',
+        ]);
+        $path = $request->file('file')->store('invitations/media', 'public');
+        return response()->json(['url' => '/storage/' . $path]);
+    });
+
+    Route::get('/invitation-palettes', function () {
+        return response()->json(['data' => \App\Models\InvitationPalette::orderBy('id')->get()]);
+    });
+
+    Route::post('/invitation-palettes', function (Request $request) {
+        $validated = $request->validate([
+            'name' => 'required|string|max:255',
+            'config' => 'required|array',
+        ]);
+        $palette = \App\Models\InvitationPalette::create($validated);
+        return response()->json(['data' => $palette], 201);
+    });
+
+    Route::put('/invitation-palettes/{id}', function (Request $request, $id) {
+        $palette = \App\Models\InvitationPalette::findOrFail($id);
+        $validated = $request->validate([
+            'name' => 'required|string|max:255',
+            'config' => 'required|array',
+        ]);
+        $palette->update($validated);
+        return response()->json(['data' => $palette]);
+    });
+
+    Route::delete('/invitation-palettes/{id}', function ($id) {
+        \App\Models\InvitationPalette::where('id', $id)->delete();
+        return response()->json(['ok' => true]);
+    });
     Route::get('/user', function (Request $request) {
         return $request->user();
     });

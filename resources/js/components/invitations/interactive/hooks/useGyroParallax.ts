@@ -262,7 +262,7 @@ export function useGyroParallax(options: UseGyroParallaxOptions = {}) {
 
   const setPointerParallax = useCallback(
     (nx: number, ny: number) => {
-      if (!enablePointerFallback || reducedMotion) return;
+      if (!enablePointerFallback) return;
       if (simulatedRef.current) return;
       if (enabled && Date.now() - lastGyroChangeRef.current < 1500) return;
       targetRef.current = {

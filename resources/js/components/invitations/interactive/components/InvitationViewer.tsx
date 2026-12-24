@@ -37,6 +37,7 @@ interface InvitationViewerProps {
   invitation: InvitationSchema;
   initialSceneIndex?: number;
   embedded?: boolean;
+  partnerLogoUrl?: string;
   onExit?: () => void;
   onRsvpSubmitted?: (entry: RsvpSubmission) => void;
 }
@@ -45,6 +46,7 @@ export function InvitationViewer({
   invitation,
   initialSceneIndex = 0,
   embedded = false,
+  partnerLogoUrl,
   onExit,
   onRsvpSubmitted,
 }: InvitationViewerProps) {
@@ -640,28 +642,7 @@ export function InvitationViewer({
                     <VolumeX className="w-3.5 h-3.5" />
                   )}
                 </button>
-                <button
-                  type="button"
-                  onClick={() => void toggleGyro()}
-                  onDoubleClick={recalibrate}
-                  aria-label={isGyroActive ? 'Giroscopio activo (clic para desactivar)' : 'Activar giroscopio'}
-                  title={
-                    isGyroActive
-                      ? 'Giroscopio activo · doble clic para recalibrar'
-                      : gyroStatus === 'denied'
-                        ? 'Permiso denegado · clic para reintentar'
-                        : 'Activar / recalibrar giroscopio'
-                  }
-                  className={`w-8 h-8 rounded-full flex items-center justify-center transition-colors cursor-pointer ${
-                    isGyroActive
-                      ? 'text-[#f3e3b0] bg-[#d9c078]/20 ring-1 ring-[#d9c078]/50'
-                      : gyroStatus === 'denied'
-                        ? 'text-rose-300/85 hover:bg-white/10'
-                        : 'text-[#e8d493]/75 hover:bg-white/10'
-                  }`}
-                >
-                  <Compass className="w-3.5 h-3.5" />
-                </button>
+                {/* Botón de recalibrar giroscopio oculto por diseño */}
                 {!isGyroActive && (
                   <button
                     type="button"
@@ -1009,6 +990,20 @@ export function InvitationViewer({
         {copyToast && (
           <div className="absolute bottom-20 left-1/2 -translate-x-1/2 z-50 px-4 py-2 rounded-md border border-[#d9c078]/45 bg-[#0d1f1a]/95 text-xs text-[#f3e3b0] shadow-xl whitespace-nowrap">
             {copyToast}
+          </div>
+        )}
+        {/* Partner Logo in Opening Gate (abajo en el centro, se oculta con fade al abrir) */}
+        {partnerLogoUrl && (
+          <div
+            className={`absolute bottom-6 left-1/2 -translate-x-1/2 z-30 pointer-events-none transition-opacity duration-500 ${
+              !opened ? 'opacity-85' : 'opacity-0'
+            }`}
+          >
+            <img
+              src={partnerLogoUrl}
+              alt="Partner"
+              className="h-8 max-w-[130px] object-contain drop-shadow-md"
+            />
           </div>
         )}
     </div>
