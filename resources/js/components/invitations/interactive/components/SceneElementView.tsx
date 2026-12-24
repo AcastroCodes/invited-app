@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react';
 import type { CSSProperties, PointerEvent as ReactPointerEvent } from 'react';
 import type {
   ButtonElement,
@@ -52,6 +53,27 @@ export function SceneElementView({
   // Subtle micro-tilt rotation for deep foreground/background separation
   const tiltSkew = depthRatio * 1.4 * strength * parallaxX;
 
+  const doorAnim = (element as any).doorAnimation as 'left' | 'right' | 'seal' | undefined;
+  const [doorOpened, setDoorOpened] = useState(false);
+
+  useEffect(() => {
+    if (!doorAnim || onPointerDown) {
+      setDoorOpened(false);
+      return;
+    }
+    const timer = setTimeout(() => setDoorOpened(true), 900);
+    return () => clearTimeout(timer);
+  }, [doorAnim, onPointerDown]);
+
+  const doorTransform =
+    doorAnim && doorOpened
+      ? doorAnim === 'left'
+        ? 'translateX(-105%)'
+        : doorAnim === 'right'
+          ? 'translateX(105%)'
+          : 'translateX(-320%)'
+      : '';
+
   const baseStyle: CSSProperties = {
     position: 'absolute',
     left: `${element.x}%`,
@@ -59,7 +81,8 @@ export function SceneElementView({
     width: `${element.width}%`,
     opacity: element.opacity,
     zIndex: element.zIndex + 2,
-    transform: `translate(-50%, -50%) translate3d(${pxOffset.toFixed(2)}px, ${pyOffset.toFixed(2)}px, ${Math.round(element.depth * 0.45)}px) rotate(${(element.rotate + tiltSkew).toFixed(2)}deg)`,
+    transform: `translate(-50%, -50%) translate3d(${pxOffset.toFixed(2)}px, ${pyOffset.toFixed(2)}px, ${Math.round(element.depth * 0.45)}px) rotate(${(element.rotate + tiltSkew).toFixed(2)}deg) ${doorTransform}`,
+    transition: doorAnim ? 'transform 2.2s cubic-bezier(0.22, 1, 0.36, 1)' : undefined,
     willChange: 'transform',
   };
 

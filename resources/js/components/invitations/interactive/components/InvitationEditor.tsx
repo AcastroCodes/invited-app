@@ -336,9 +336,14 @@ export function InvitationEditor({
     onSelectScene(index + 1);
   };
 
+  const isTarjetaScene = (s?: { id?: string; name?: string }) =>
+    Boolean(s && (s.id?.startsWith('scene-tarjeta-') || s.name === 'Tarjeta'));
+
   const moveScene = (index: number, delta: -1 | 1) => {
     const target = index + delta;
     if (target < 0 || target >= invitation.scenes.length) return;
+    if (isTarjetaScene(invitation.scenes[index])) return;
+    if (target === 0 && isTarjetaScene(invitation.scenes[0])) return;
     onChangeInvitation((prev) => {
       const next = [...prev.scenes];
       const [moved] = next.splice(index, 1);
