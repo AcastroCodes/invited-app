@@ -31,6 +31,9 @@ import {
   Pipette,
   Camera,
 } from 'lucide-react';
+import { ColorPickerPopover } from '../../components/ColorPickerPopover';
+import { PaletteBuilderModal } from '../../components/invitations/interactive/components/PaletteBuilderModal';
+import { THEME_PRESETS } from '../../components/invitations/interactive/data/defaultInvitation';
 import api from '../../lib/api';
 import type { Event } from '../../types';
 import AppSelect from '../../components/AppSelect';
@@ -103,6 +106,7 @@ const SERVICE_ICONS: Record<string, any> = {
   PROTOCOLO: Shield,
   TOTEM: Smartphone,
   FOTOS: Camera,
+  MEMORIES: Sparkles,
 };
 
 import { usePartner } from '../../context/PartnerContext';
@@ -178,9 +182,19 @@ export default function EventList() {
   const [logoPreview, setLogoPreview] = useState<string | null>(null);
   const [backgroundPreview, setBackgroundPreview] = useState<string | null>(null);
   const [mediaTab, setMediaTab] = useState<'colors' | 'logo' | 'background'>('colors');
+  const [colorSubTab, setColorSubTab] = useState<'fondo' | 'texto' | 'botones'>('fondo');
   const [formPrimaryColor, setFormPrimaryColor] = useState('#E07A5F');
+  const [formSecondaryColor, setFormSecondaryColor] = useState('#3D405B');
+  const [formBgStyle, setFormBgStyle] = useState('#0D1117');
+  const [formBgVideoEnabled, setFormBgVideoEnabled] = useState(false);
+  const [formTextPrimary, setFormTextPrimary] = useState('#FFFFFF');
+  const [formTextSecondary, setFormTextSecondary] = useState('#CBD5E1');
+  const [formTextBody, setFormTextBody] = useState('#94A3B8');
+  const [formBtnNormal, setFormBtnNormal] = useState('#E07A5F');
+  const [formBtnHover, setFormBtnHover] = useState('#3D405B');
   const [formColorImage, setFormColorImage] = useState<File | null>(null);
   const [colorImagePreview, setColorImagePreview] = useState<string | null>(null);
+  const [showPaletteModal, setShowPaletteModal] = useState(false);
   const [detectedColors, setDetectedColors] = useState<string[]>([]);
   const [isExtractingColors, setIsExtractingColors] = useState(false);
   const [colorToDelete, setColorToDelete] = useState<{ hex: string; index: number } | null>(null);
@@ -919,7 +933,7 @@ export default function EventList() {
               <div className="mt-auto flex items-end justify-between" onClick={(e) => e.stopPropagation()}>
                 {/* Ordered service icons */}
                 <div className="flex gap-2 pl-4 pb-2" style={{ color: 'var(--primary-accent)', opacity: 0.8 }}>
-                  {['INVITACION', 'PROTOCOLO', 'TOTEM'].map(srv => {
+                  {['INVITACION', 'PROTOCOLO', 'TOTEM', 'MEMORIES'].map(srv => {
                     const Icon = SERVICE_ICONS[srv];
                     const isActive = ev.services?.includes(srv);
                     const color = isActive ? 'var(--primary-accent)' : 'var(--border-color)';
@@ -1294,62 +1308,178 @@ export default function EventList() {
                   </div>
 
                   {mediaTab === 'colors' && (
-                    <div className="flex-1 grid grid-cols-1 sm:grid-cols-7 gap-3 min-h-0">
-                      {/* Columna Izquierda (~57% ancho): Subir imagen de referencia */}
-                      <div className="sm:col-span-4 flex flex-col gap-1.5 flex-1 min-h-0">
-                        <div className="flex items-center justify-between shrink-0">
-                          <label className="text-[11px] font-semibold" style={{ color: 'var(--text-main)' }}>
-                            Imagen de Referencia
-                          </label>
-                          {colorImagePreview && (
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setColorImagePreview(null);
-                                setDetectedColors([]);
-                              }}
-                              className="text-[10px] text-red-500 hover:underline font-medium"
-                            >
-                              Eliminar
-                            </button>
-                          )}
-                        </div>
-                        <label
-                          className="relative flex flex-col items-center justify-center w-full flex-1 min-h-[90px] rounded-lg cursor-pointer overflow-hidden transition-all border-dashed border hover:opacity-90 group"
-                          style={{ backgroundColor: 'var(--bg-app)', borderColor: 'var(--border-color)' }}
-                        >
-                          {colorImagePreview ? (
-                            <img src={colorImagePreview} alt="Referencia" className="object-contain w-full h-full p-1" />
-                          ) : (
-                            <div className="flex flex-col items-center justify-center gap-1 p-2 text-center" style={{ color: 'var(--text-muted)' }}>
-                              <Upload size={16} className="text-primary opacity-70 group-hover:scale-110 transition-transform" />
-                              <span className="text-[11px] font-medium">Subir imagen</span>
-                              <span className="text-[9px] opacity-70">Para extraer paleta clave</span>
-                            </div>
-                          )}
-                          <input
-                            type="file"
-                            className="hidden"
-                            accept="image/*"
-                            onChange={(e) => {
-                              const file = e.target.files?.[0];
-                              if (file) {
-                                setFormColorImage(file);
-                                const url = URL.createObjectURL(file);
-                                setColorImagePreview(url);
-                                setIsExtractingColors(true);
-                                extractKeyColorsFromImage(url).then((colors) => {
-                                  setDetectedColors(colors);
-                                  setIsExtractingColors(false);
-                                  if (colors.length > 0) {
-                                    setFormPrimaryColor(colors[0]);
-                                  }
-                                });
-                              }
+                    <div className="flex-1 flex flex-col gap-2.5 min-h-0">
+                      {/* Sub-tabs: Fondo, Texto, Botones */}
+                      <div
+                        className="grid grid-cols-3 gap-1 p-1 rounded-lg border shrink-0"
+                        style={{ borderColor: 'var(--border-color)', backgroundColor: 'var(--bg-app)' }}
+                      >
+                        {([
+                          { id: 'fondo', label: 'Fondo' },
+                          { id: 'texto', label: 'Texto' },
+                          { id: 'botones', label: 'Botones' },
+                        ] as const).map((st) => (
+                          <button
+                            key={st.id}
+                            type="button"
+                            onClick={() => setColorSubTab(st.id)}
+                            className="py-1 rounded text-[11px] font-semibold cursor-pointer transition-colors"
+                            style={{
+                              backgroundColor: colorSubTab === st.id ? 'var(--primary-accent)' : 'transparent',
+                              color: colorSubTab === st.id ? '#ffffff' : 'var(--text-muted)',
                             }}
-                          />
-                        </label>
+                          >
+                            {st.label}
+                          </button>
+                        ))}
                       </div>
+
+                      {/* Contenido del sub-tab */}
+                      <div className="shrink-0 space-y-2">
+                        {colorSubTab === 'fondo' && (
+                          <div className="space-y-2">
+                            <div className="grid grid-cols-2 gap-2">
+                              <ColorPickerPopover
+                                label="Color primario"
+                                value={formPrimaryColor}
+                                onChange={setFormPrimaryColor}
+                                allowGradient={false}
+                              />
+                              <ColorPickerPopover
+                                label="Color secundario"
+                                value={formSecondaryColor}
+                                onChange={setFormSecondaryColor}
+                                allowGradient={false}
+                              />
+                            </div>
+                            <ColorPickerPopover
+                              label="Fondo (sólido o degradado)"
+                              value={formBgStyle}
+                              onChange={setFormBgStyle}
+                              allowGradient={true}
+                            />
+                            <div
+                              className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg border"
+                              style={{ borderColor: 'var(--border-color)', backgroundColor: 'var(--bg-app)' }}
+                            >
+                              <label className="flex items-center gap-2 text-[11px] font-semibold cursor-pointer">
+                                <input
+                                  type="checkbox"
+                                  checked={formBgVideoEnabled}
+                                  onChange={(e) => setFormBgVideoEnabled(e.target.checked)}
+                                />
+                                <span style={{ color: 'var(--text-main)' }}>Video de fondo</span>
+                              </label>
+                              <button
+                                type="button"
+                                onClick={() => setShowPaletteModal(true)}
+                                className="text-[10px] font-semibold hover:underline cursor-pointer"
+                                style={{ color: 'var(--primary-accent)' }}
+                              >
+                                Editor de Paleta
+                              </button>
+                            </div>
+                          </div>
+                        )}
+
+                        {colorSubTab === 'texto' && (
+                          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                            <ColorPickerPopover
+                              label="Principal"
+                              value={formTextPrimary}
+                              onChange={setFormTextPrimary}
+                              allowGradient={true}
+                            />
+                            <ColorPickerPopover
+                              label="Secundario"
+                              value={formTextSecondary}
+                              onChange={setFormTextSecondary}
+                              allowGradient={true}
+                            />
+                            <ColorPickerPopover
+                              label="Contenido"
+                              value={formTextBody}
+                              onChange={setFormTextBody}
+                              allowGradient={true}
+                            />
+                          </div>
+                        )}
+
+                        {colorSubTab === 'botones' && (
+                          <div className="grid grid-cols-2 gap-2">
+                            <ColorPickerPopover
+                              label="Normal"
+                              value={formBtnNormal}
+                              onChange={setFormBtnNormal}
+                              allowGradient={true}
+                            />
+                            <ColorPickerPopover
+                              label="Sobre"
+                              value={formBtnHover}
+                              onChange={setFormBtnHover}
+                              allowGradient={true}
+                            />
+                          </div>
+                        )}
+                      </div>
+
+                      {/* Debajo de los tabs: Imagen a la izquierda y lista de colores a la derecha */}
+                      <div className="flex-1 grid grid-cols-1 sm:grid-cols-7 gap-3 min-h-0">
+                        <div className="sm:col-span-4 flex flex-col gap-1.5 flex-1 min-h-0">
+                          <div className="flex items-center justify-between shrink-0">
+                            <label className="text-[11px] font-semibold" style={{ color: 'var(--text-main)' }}>
+                              Imagen de Referencia
+                            </label>
+                            {colorImagePreview && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setColorImagePreview(null);
+                                  setFormColorImage(null);
+                                  setDetectedColors([]);
+                                }}
+                                className="text-[10px] text-red-500 hover:underline font-medium cursor-pointer"
+                              >
+                                Eliminar
+                              </button>
+                            )}
+                          </div>
+                          <label
+                            className="relative flex flex-col items-center justify-center w-full flex-1 min-h-[85px] rounded-lg cursor-pointer overflow-hidden transition-all border-dashed border hover:opacity-90 group"
+                            style={{ backgroundColor: 'var(--bg-app)', borderColor: 'var(--border-color)' }}
+                          >
+                            {colorImagePreview ? (
+                              <img src={colorImagePreview} alt="Referencia" className="object-contain w-full h-full p-1" />
+                            ) : (
+                              <div className="flex flex-col items-center justify-center gap-1 p-2 text-center" style={{ color: 'var(--text-muted)' }}>
+                                <Upload size={16} className="text-primary opacity-70 group-hover:scale-110 transition-transform" />
+                                <span className="text-[11px] font-medium">Subir imagen</span>
+                                <span className="text-[9px] opacity-70">Para extraer paleta clave</span>
+                              </div>
+                            )}
+                            <input
+                              type="file"
+                              className="hidden"
+                              accept="image/*"
+                              onChange={(e) => {
+                                const file = e.target.files?.[0];
+                                if (file) {
+                                  setFormColorImage(file);
+                                  const url = URL.createObjectURL(file);
+                                  setColorImagePreview(url);
+                                  setIsExtractingColors(true);
+                                  extractKeyColorsFromImage(url).then((colors) => {
+                                    setDetectedColors(colors);
+                                    setIsExtractingColors(false);
+                                    if (colors.length > 0) {
+                                      setFormPrimaryColor(colors[0]);
+                                    }
+                                  });
+                                }
+                              }}
+                            />
+                          </label>
+                        </div>
 
                       {/* Columna Derecha (~43% ancho - Más estrecha): Lista de Colores sin icono ni scroll */}
                       <div className="sm:col-span-3 flex flex-col gap-1.5 flex-1 min-h-0">
@@ -1460,6 +1590,7 @@ export default function EventList() {
                           )}
                         </div>
                       </div>
+                      </div>
                     </div>
                   )}
 
@@ -1538,7 +1669,7 @@ export default function EventList() {
                       SERVICIOS
                     </h4>
                     <div className="flex flex-wrap items-center gap-1.5">
-                      {['INVITACION', 'PROTOCOLO', 'TOTEM', 'FOTOS'].map((srv) => {
+                      {['INVITACION', 'PROTOCOLO', 'TOTEM', 'FOTOS', 'MEMORIES'].map((srv) => {
                         const Icon = SERVICE_ICONS[srv];
                         return (
                           <button
@@ -2066,6 +2197,27 @@ export default function EventList() {
             </div>
           </div>
         </div>
+      )}
+      {showPaletteModal && (
+        <PaletteBuilderModal
+          initialTheme={
+            ((THEME_PRESETS[0] as any)?.theme || (THEME_PRESETS[0] as any) || {
+              backgroundColor: '#1e293b',
+              backgroundGlowColor: '#334155',
+              accentColor: formPrimaryColor || '#d9c078',
+              secondaryAccent: '#8e9c79',
+              textPrimary: '#f4efe2',
+              textMuted: '#cbd5e1',
+            })
+          }
+          onClose={() => setShowPaletteModal(false)}
+          onSave={(_name, savedTheme) => {
+            if (savedTheme?.accentColor) {
+              setFormPrimaryColor(savedTheme.accentColor);
+            }
+            setShowPaletteModal(false);
+          }}
+        />
       )}
     </div>
   );

@@ -57,6 +57,7 @@ export function InvitationViewer({
   const [isReady, setIsReady] = useState(false);
   const [loadProgress, setLoadProgress] = useState(18);
   const [opened, setOpened] = useState(!theme.openingGateEnabled);
+  const [cardAnimPlaying, setCardAnimPlaying] = useState(false);
   const [autoPlay, setAutoPlay] = useState(true);
   const [soundEnabled, setSoundEnabled] = useState(theme.ambientAudioEnabled);
   const [showTiltPad, setShowTiltPad] = useState(false);
@@ -1006,6 +1007,95 @@ export function InvitationViewer({
             />
           </div>
         )}
+
+        {/* Tarjeta de Apertura Personalizada (Fase 4) */}
+        {(theme as any).cardEnabled !== false &&
+          Array.isArray((theme as any).cardConfig?.layers) &&
+          (theme as any).cardConfig.layers.length > 0 &&
+          (!opened || cardAnimPlaying) && (
+            <div
+              onClick={() => {
+                if (cardAnimPlaying) return;
+                setCardAnimPlaying(true);
+                setTimeout(() => {
+                  setOpened(true);
+                  setTimeout(() => setCardAnimPlaying(false), 1800);
+                }, 250);
+              }}
+              className={`absolute inset-0 z-40 cursor-pointer overflow-hidden transition-opacity duration-700 ${
+                opened && !cardAnimPlaying ? 'opacity-0 pointer-events-none' : 'opacity-100'
+              }`}
+              style={{ backgroundColor: opened ? 'transparent' : theme.backgroundColor }}
+            >
+              {(theme as any).cardConfig.layers.map((layer: any) => {
+                const animTransform = !cardAnimPlaying || layer.anim === 'none'
+                  ? 'translate(-50%, -50%)'
+                  : layer.anim === 'slide-left'
+                    ? layer.kind === 'seal'
+                      ? 'translate(-320%, -50%)'
+                      : 'translate(-155%, -50%)'
+                    : layer.anim === 'slide-right'
+                      ? 'translate(55%, -50%)'
+                      : layer.anim === 'slide-up'
+                        ? 'translate(-50%, -155%)'
+                        : layer.anim === 'scale'
+                          ? 'translate(-50%, -50%) scale(1.06)'
+                          : 'translate(-50%, -50%)';
+                return (
+                  <div
+                    key={layer.id}
+                    style={{
+                      position: 'absolute',
+                      left: `${layer.x}%`,
+                      top: `${layer.y}%`,
+                      width: `${layer.width}%`,
+                      height: layer.heightPct ? `${layer.heightPct}%` : undefined,
+                      transform: animTransform,
+                      transition: `transform ${layer.durationMs || 1500}ms cubic-bezier(0.22, 1, 0.36, 1), opacity ${layer.durationMs || 1500}ms ease`,
+                      opacity: cardAnimPlaying && layer.anim === 'fade' ? 0 : 1,
+                      zIndex: layer.kind === 'seal' ? 30 : layer.kind === 'flap' ? 20 : 10,
+                      backgroundColor: layer.kind === 'flap' ? layer.color : undefined,
+                      border: layer.kind === 'frame' ? `1px solid ${layer.color}` : undefined,
+                    }}
+                  >
+                    {layer.kind === 'text' && (
+                      <p
+                        className="text-center font-serif leading-tight break-words"
+                        style={{ color: layer.color, fontSize: `${layer.fontSize || 14}px` }}
+                      >
+                        {layer.content}
+                      </p>
+                    )}
+                    {layer.kind === 'seal' && (
+                      <div
+                        className="w-full aspect-square rounded-full shadow-lg flex items-center justify-center border-2 border-white/30"
+                        style={{ backgroundColor: layer.color }}
+                      >
+                        <span className="text-[10px] font-bold text-black/60">SELLO</span>
+                      </div>
+                    )}
+                    {layer.kind === 'image' && layer.mediaUrl && (
+                      <img
+                        src={layer.mediaUrl}
+                        alt={layer.name}
+                        className="w-full h-auto object-contain pointer-events-none"
+                      />
+                    )}
+                    {layer.kind === 'video' && layer.mediaUrl && (
+                      <video
+                        src={layer.mediaUrl}
+                        autoPlay
+                        loop
+                        muted
+                        playsInline
+                        className="w-full h-auto object-cover rounded pointer-events-none"
+                      />
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          )}
     </div>
   );
 }

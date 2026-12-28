@@ -16,6 +16,7 @@ import {
   X,
   ChevronLeft,
   ChevronRight,
+  Mail,
 } from 'lucide-react';
 import { useAuth } from '../../hooks/useAuth';
 import { useTheme } from '../theme/ThemeProvider';
@@ -34,6 +35,7 @@ const globalNavItems = [
 
 const bottomNavItems = [
   { to: '/app-movil', label: 'App Móvil', icon: Smartphone },
+  { to: '/cards', label: 'Tarjetas', icon: Mail },
   { to: '/credits', label: 'Credits', icon: Wallet },
   { to: '/partners', label: 'Partners', icon: Building2 },
   { to: '/users', label: 'Users', icon: UserCog },

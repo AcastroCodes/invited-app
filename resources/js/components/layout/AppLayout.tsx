@@ -17,10 +17,11 @@ export default function AppLayout() {
 
   const location = useLocation();
 
-  const isDesignerRoute = location.pathname.includes('/designer');
+  const isDesignerRoute = location.pathname.includes('/designer') && !location.pathname.startsWith('/cards/');
+  const isCardDesignerRoute = /^\/cards\/[^/]+\/designer/.test(location.pathname);
   const isEventConfigRoute = /\/events\/[^/]+\/config(\/.*)?$/.test(location.pathname);
   const isAppMovilConfigRoute = /\/app-movil\/[^/]+\/config(\/.*)?$/.test(location.pathname);
-  const isAutoCollapsedRoute = isDesignerRoute || isEventConfigRoute || isAppMovilConfigRoute;
+  const isAutoCollapsedRoute = isDesignerRoute || isCardDesignerRoute || isEventConfigRoute || isAppMovilConfigRoute;
 
   // Store previous sidebar state in memory before entering auto-collapsed route
   const prevSidebarStateRef = useRef<boolean | null>(null);

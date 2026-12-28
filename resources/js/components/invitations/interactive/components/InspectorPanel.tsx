@@ -1809,6 +1809,7 @@ export function InspectorPanel({
 
             <ThemeAtmosphereSection
               theme={invitation.theme}
+              firstScene={invitation.scenes?.[0]}
               onUpdateTheme={onUpdateTheme}
               onApplyColorsToElements={onApplyColorsToElements}
               simulatedTilt={simulatedTilt}

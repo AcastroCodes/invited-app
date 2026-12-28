@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { ColorPickerPopover } from '../../../ColorPickerPopover';
 import { PaletteBuilderModal } from './PaletteBuilderModal';
+import { CardBuilderModal, type CardConfigData } from './CardBuilderModal';
 import { Check, Edit3, Palette, Plus, Trash2, Upload, X } from 'lucide-react';
 import api from '../../../../lib/api';
 import { THEME_PRESETS } from '../data/defaultInvitation';
@@ -19,10 +20,12 @@ import type {
   ParticlePreset,
   TexturePreset,
   ThemeConfig,
+  SceneConfig,
 } from '../types/invitation';
 
 interface ThemeAtmosphereSectionProps {
   theme: ThemeConfig;
+  firstScene?: SceneConfig;
   onUpdateTheme: (patch: Partial<ThemeConfig>) => void;
   onApplyColorsToElements: () => void;
   simulatedTilt: { x: number; y: number } | null;
@@ -51,6 +54,7 @@ function ColorSwatchInput({ label, value, onChange }: ColorSwatchInputProps) {
 
 export function ThemeAtmosphereSection({
   theme,
+  firstScene,
   onUpdateTheme,
   onApplyColorsToElements,
   simulatedTilt,
@@ -65,6 +69,10 @@ export function ThemeAtmosphereSection({
   const [showCustomColors, setShowCustomColors] = useState(theme.presetId === 'custom');
   const [showPaletteModal, setShowPaletteModal] = useState(false);
   const [editingPalette, setEditingPalette] = useState<(typeof THEME_PRESETS)[number] | null>(null);
+  const [customCards, setCustomCards] = useState<Array<{ id: number; name: string; config: CardConfigData }>>([]);
+  const [newCardName, setNewCardName] = useState('');
+  const [showCardModal, setShowCardModal] = useState(false);
+  const [editingCard, setEditingCard] = useState<{ id: number; name: string; config: CardConfigData } | null>(null);
   const [newPaletteName, setNewPaletteName] = useState('');
   const [customPalettes, setCustomPalettes] = useState<any[]>([]);
 
@@ -81,6 +89,12 @@ export function ThemeAtmosphereSection({
             name: r.name,
           }))
         );
+      })
+      .catch(() => {});
+    api
+      .get('/invitation-cards')
+      .then((res) => {
+        setCustomCards(res.data?.data || []);
       })
       .catch(() => {});
   }, []);
@@ -407,6 +421,100 @@ export function ThemeAtmosphereSection({
             'Aplicar paleta a textos y adornos'
           )}
         </button>
+      </div>
+
+      {/* Tarjeta de Apertura (BD + Modal Editor) */}
+      <div className="space-y-2.5 pt-3 border-t border-[var(--border-color)]">
+        <div className="flex items-center justify-between">
+          <p className="text-[11px] font-medium text-[var(--primary-accent)]">Tarjeta</p>
+          <label className="flex items-center gap-1.5 text-[10px] font-medium text-[var(--text-main)] cursor-pointer">
+            <input
+              type="checkbox"
+              checked={(theme as any).cardEnabled !== false}
+              onChange={(e) => onUpdateTheme({ cardEnabled: e.target.checked } as any)}
+              className="accent-[var(--primary-accent)] rounded cursor-pointer"
+            />
+            Activar
+          </label>
+        </div>
+        <div className="flex items-center gap-1.5">
+          <input
+            type="text"
+            value={newCardName}
+            onChange={(e) => setNewCardName(e.target.value)}
+            placeholder="Nombre de nueva tarjeta..."
+            className="flex-1 h-7 px-2 rounded bg-[var(--bg-app)] border border-[var(--border-color)] text-[var(--text-main)] text-[11px] focus:outline-none focus:border-[var(--primary-accent)]"
+          />
+          <button
+            type="button"
+            onClick={() => {
+              setEditingCard(null);
+              setShowCardModal(true);
+            }}
+            className="h-7 px-2.5 rounded bg-[var(--primary-accent)] text-white text-[10px] font-semibold flex items-center gap-1 shrink-0 cursor-pointer hover:opacity-90"
+          >
+            <Plus className="w-3 h-3" />
+            Agregar
+          </button>
+        </div>
+        {customCards.length > 0 && (
+          <div className="grid grid-cols-2 gap-1.5 max-h-40 overflow-y-auto studio-scroll pr-0.5">
+            {customCards.map((card) => {
+              const isSelected = (theme as any).cardId === card.id;
+              return (
+                <div
+                  key={card.id}
+                  onClick={() =>
+                    onUpdateTheme({
+                      cardId: card.id,
+                      cardConfig: card.config,
+                      cardEnabled: true,
+                    } as any)
+                  }
+                  className={`p-1.5 rounded border flex items-center justify-between gap-1 cursor-pointer ${
+                    isSelected
+                      ? 'border-[var(--primary-accent)] bg-[var(--primary-accent)]/15'
+                      : 'border-[var(--border-color)] bg-[var(--bg-app)] hover:border-[var(--primary-accent)]/40'
+                  }`}
+                >
+                  <span className="text-[10px] font-medium text-[var(--text-main)] truncate flex-1 min-w-0">
+                    {card.name}
+                  </span>
+                  <div className="flex items-center gap-0.5 shrink-0">
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setEditingCard(card);
+                        setShowCardModal(true);
+                      }}
+                      className="p-0.5 rounded text-[var(--text-muted)] hover:text-[var(--primary-accent)] cursor-pointer"
+                      title="Editar tarjeta"
+                    >
+                      <Edit3 className="w-2.5 h-2.5" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={async (e) => {
+                        e.stopPropagation();
+                        try {
+                          await api.delete(`/invitation-cards/${card.id}`);
+                        } catch {
+                          // ignore
+                        }
+                        setCustomCards((prev) => prev.filter((c) => c.id !== card.id));
+                      }}
+                      className="p-0.5 rounded text-[var(--text-muted)] hover:text-rose-400 cursor-pointer"
+                      title="Eliminar tarjeta"
+                    >
+                      <Trash2 className="w-2.5 h-2.5" />
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
       </div>
 
       {/* Background Style & Atmosphere */}
@@ -1022,6 +1130,44 @@ export function ThemeAtmosphereSection({
             setNewPaletteName('');
             setEditingPalette(null);
             setShowPaletteModal(false);
+          }}
+        />
+      )}
+
+      {showCardModal && (
+        <CardBuilderModal
+          initialTheme={theme}
+          firstScene={firstScene}
+          initialName={editingCard ? editingCard.name : newCardName}
+          initialConfig={editingCard?.config}
+          onClose={() => {
+            setShowCardModal(false);
+            setEditingCard(null);
+          }}
+          onSave={async (name, config) => {
+            if (editingCard) {
+              try {
+                const res = await api.put(`/invitation-cards/${editingCard.id}`, { name, config });
+                const saved = res.data?.data || { id: editingCard.id, name, config };
+                setCustomCards((prev) => prev.map((c) => (c.id === editingCard.id ? saved : c)));
+                onUpdateTheme({ cardId: saved.id, cardConfig: saved.config, cardEnabled: true } as any);
+              } catch {
+                // ignore
+              }
+            } else {
+              try {
+                const res = await api.post('/invitation-cards', { name, config });
+                const saved = res.data?.data;
+                if (saved) {
+                  setCustomCards((prev) => [...prev, saved]);
+                  setEditingCard(saved);
+                  onUpdateTheme({ cardId: saved.id, cardConfig: saved.config, cardEnabled: true } as any);
+                }
+              } catch {
+                // ignore
+              }
+            }
+            setNewCardName('');
           }}
         />
       )}

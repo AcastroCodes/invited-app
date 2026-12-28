@@ -47,6 +47,19 @@ export const ColorPickerPopover: React.FC<ColorPickerPopoverProps> = ({
     }
   });
 
+  useEffect(() => {
+    const sync = () => {
+      try {
+        const saved = localStorage.getItem(COLOR_STORAGE_KEY);
+        if (saved) setSavedColors(JSON.parse(saved));
+      } catch {
+        // ignore
+      }
+    };
+    window.addEventListener('invited_saved_colors_updated', sync);
+    return () => window.removeEventListener('invited_saved_colors_updated', sync);
+  }, []);
+
   const saveColorsToStorage = (colors: string[]) => {
     setSavedColors(colors);
     try {

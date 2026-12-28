@@ -25,6 +25,14 @@ export function PaletteBuilderModal({
   const [btnState, setBtnState] = useState<'normal' | 'hover' | 'disabled'>('normal');
   const [uploadingVideo, setUploadingVideo] = useState(false);
   const [uploadedVideoName, setUploadedVideoName] = useState<string | null>(null);
+  const [colorSubTab, setColorSubTab] = useState<'fondo' | 'texto' | 'botones'>('fondo');
+  const [extractedColors, setExtractedColors] = useState<string[]>([]);
+  const [extractedPoints, setExtractedPoints] = useState<{ x: number; y: number; fromImage?: boolean }[]>([]);
+  const [extractedPhotoUrl, setExtractedPhotoUrl] = useState<string | null>(null);
+  const [isPhotoPortrait, setIsPhotoPortrait] = useState(false);
+  const photoCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const photoBoxRef = useRef<HTMLDivElement | null>(null);
+  const draggingColorIdxRef = useRef<number | null>(null);
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const chromaCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const [name, setName] = useState(initialName);
@@ -123,7 +131,9 @@ export function PaletteBuilderModal({
       rafId = requestAnimationFrame(renderFrame);
     };
     rafId = requestAnimationFrame(renderFrame);
-    return () => cancelAnimationFrame(rafId);
+
+
+  return () => cancelAnimationFrame(rafId);
   }, [draft.backgroundVideoUrl, draft.backgroundVideoChromaEnabled, draft.backgroundVideoChromaColor]);
 
   const handleSave = () => {
@@ -152,6 +162,84 @@ export function PaletteBuilderModal({
       typography: draft.typography,
       buttons: draft.buttons,
     } as any);
+  };
+
+    const extractColorsFromPhoto = (file: File) => {
+    try {
+      const img = new Image();
+      const url = URL.createObjectURL(file);
+      setExtractedPhotoUrl(url);
+      img.onload = () => {
+        setIsPhotoPortrait(img.naturalHeight > img.naturalWidth);
+        try {
+          const canvas = document.createElement('canvas');
+          canvas.width = 80;
+          canvas.height = 80;
+          const ctx = canvas.getContext('2d');
+          if (ctx) {
+            ctx.drawImage(img, 0, 0, 80, 80);
+            photoCanvasRef.current = canvas;
+            const data = ctx.getImageData(0, 0, 80, 80).data;
+            const buckets: Record<
+              string,
+              { r: number; g: number; b: number; count: number; x: number; y: number }
+            > = {};
+            for (let py = 0; py < 80; py++) {
+              for (let px = 0; px < 80; px++) {
+                const i = (py * 80 + px) * 4;
+                if (data[i + 3] < 128) continue;
+                const r = Math.round(data[i] / 32) * 32;
+                const g = Math.round(data[i + 1] / 32) * 32;
+                const b = Math.round(data[i + 2] / 32) * 32;
+                const key = `${r},${g},${b}`;
+                if (!buckets[key]) {
+                  buckets[key] = {
+                    r: data[i],
+                    g: data[i + 1],
+                    b: data[i + 2],
+                    count: 0,
+                    x: Math.round((px / 79) * 100),
+                    y: Math.round((py / 79) * 100),
+                  };
+                }
+                buckets[key].count++;
+              }
+            }
+            const toHex = (n: number) => Math.max(0, Math.min(255, n)).toString(16).padStart(2, '0');
+            const candidates = Object.values(buckets).sort((a, b) => b.count - a.count);
+            const top: typeof candidates = [];
+            for (const c of candidates) {
+              const tooSimilar = top.some((t) => {
+                const dr = t.r - c.r;
+                const dg = t.g - c.g;
+                const db = t.b - c.b;
+                return Math.sqrt(dr * dr + dg * dg + db * db) < 65;
+              });
+              if (!tooSimilar) {
+                top.push(c);
+                if (top.length >= 6) break;
+              }
+            }
+            if (top.length > 0) {
+              setExtractedColors((prev) => [
+                ...prev,
+                ...top.map((c) => `#${toHex(c.r)}${toHex(c.g)}${toHex(c.b)}`),
+              ]);
+              setExtractedPoints((prev) => [
+                ...prev,
+                ...top.map((c) => ({ x: c.x, y: c.y, fromImage: true })),
+              ]);
+            }
+          }
+        } catch (err) {
+          console.error('Error extrayendo colores:', err);
+        }
+      };
+      img.onerror = () => {};
+      img.src = url;
+    } catch (err) {
+      console.error('Error cargando imagen:', err);
+    }
   };
 
   return (
@@ -323,23 +411,383 @@ export function PaletteBuilderModal({
             <div className="flex-1 space-y-3 pt-1">
               {tab === 'colors' && (
                 <>
-                  <ColorPickerPopover
-                    label="Color principal / Acento"
-                    value={draft.accentColor}
-                    onChange={(v) => setDraft((d) => ({ ...d, accentColor: v }))}
-                    allowGradient={false}
-                  />
-                  <ColorPickerPopover
-                    label="Acento secundario"
-                    value={draft.secondaryAccent}
-                    onChange={(v) => setDraft((d) => ({ ...d, secondaryAccent: v }))}
-                    allowGradient={false}
-                  />
+                  {/* Sub-tabs: Fondo, Texto, Botones */}
+                  <div className="grid grid-cols-3 gap-1 p-1 rounded-lg border" style={{ borderColor: 'var(--border-color)', backgroundColor: 'var(--bg-app)' }}>
+                    {([
+                      { id: 'fondo', label: 'Fondo' },
+                      { id: 'texto', label: 'Texto' },
+                      { id: 'botones', label: 'Botones' },
+                    ] as const).map((st) => (
+                      <button
+                        key={st.id}
+                        type="button"
+                        onClick={() => setColorSubTab(st.id)}
+                        className="py-1 rounded text-[10px] font-semibold cursor-pointer transition-colors"
+                        style={{
+                          backgroundColor: colorSubTab === st.id ? 'var(--primary-accent)' : 'transparent',
+                          color: colorSubTab === st.id ? '#ffffff' : 'var(--text-muted)',
+                        }}
+                      >
+                        {st.label}
+                      </button>
+                    ))}
+                  </div>
+
+                  {colorSubTab === 'fondo' && (
+                    <div className="space-y-2">
+                      <div className="grid grid-cols-2 gap-2">
+                        <ColorPickerPopover
+                          label="Color primario"
+                          value={draft.accentColor}
+                          onChange={(v) => setDraft((d) => ({ ...d, accentColor: v }))}
+                          allowGradient={false}
+                        />
+                        <ColorPickerPopover
+                          label="Color secundario"
+                          value={draft.secondaryAccent}
+                          onChange={(v) => setDraft((d) => ({ ...d, secondaryAccent: v }))}
+                          allowGradient={false}
+                        />
+                      </div>
+                      <ColorPickerPopover
+                        label="Fondo (sólido o degradado)"
+                        value={draft.backgroundColor}
+                        onChange={(v) => setDraft((d) => ({ ...d, backgroundColor: v }))}
+                        allowGradient={true}
+                      />
+                      <div className="flex items-center justify-between gap-2 p-2 rounded border" style={{ borderColor: 'var(--border-color)', backgroundColor: 'var(--bg-app)' }}>
+                        <label className="flex items-center gap-2 text-[11px] font-semibold cursor-pointer">
+                          <input
+                            type="checkbox"
+                            checked={draft.backgroundVideoEnabled}
+                            onChange={(e) =>
+                              setDraft((d) => ({ ...d, backgroundVideoEnabled: e.target.checked }))
+                            }
+                          />
+                          <span style={{ color: 'var(--text-main)' }}>Video de fondo</span>
+                        </label>
+                        <button
+                          type="button"
+                          onClick={() => setTab('background')}
+                          className="text-[10px] font-semibold hover:underline cursor-pointer"
+                          style={{ color: 'var(--primary-accent)' }}
+                        >
+                          Configurar video
+                        </button>
+                      </div>
+                    </div>
+                  )}
+
+                  {colorSubTab === 'texto' && (
+                    <div className="space-y-2">
+                      <ColorPickerPopover
+                        label="Principal"
+                        value={draft.textPrimary}
+                        onChange={(v) => setDraft((d) => ({ ...d, textPrimary: v }))}
+                        allowGradient={true}
+                      />
+                      <ColorPickerPopover
+                        label="Secundario"
+                        value={draft.textMuted}
+                        onChange={(v) => setDraft((d) => ({ ...d, textMuted: v }))}
+                        allowGradient={true}
+                      />
+                      <ColorPickerPopover
+                        label="Contenido"
+                        value={(draft as any).textBodyColor || draft.textMuted}
+                        onChange={(v) => setDraft((d) => ({ ...d, textBodyColor: v } as any))}
+                        allowGradient={true}
+                      />
+                    </div>
+                  )}
+
+                  {colorSubTab === 'botones' && (
+                    <div className="grid grid-cols-2 gap-2">
+                      <ColorPickerPopover
+                        label="Normal"
+                        value={draft.buttonStyles?.normal?.bg || draft.accentColor}
+                        onChange={(v) =>
+                          setDraft((d) => ({
+                            ...d,
+                            buttonStyles: {
+                              ...d.buttonStyles,
+                              normal: { ...d.buttonStyles.normal, bg: v },
+                            },
+                          }))
+                        }
+                        allowGradient={true}
+                      />
+                      <ColorPickerPopover
+                        label="Sobre (Hover)"
+                        value={draft.buttonStyles?.hover?.bg || draft.secondaryAccent}
+                        onChange={(v) =>
+                          setDraft((d) => ({
+                            ...d,
+                            buttonStyles: {
+                              ...d.buttonStyles,
+                              hover: { ...d.buttonStyles.hover, bg: v },
+                            },
+                          }))
+                        }
+                        allowGradient={true}
+                      />
+                    </div>
+                  )}
+                  <div className="p-2.5 rounded-lg border space-y-2 flex-1 min-h-0 flex flex-col" style={{ borderColor: 'var(--border-color)', backgroundColor: 'var(--bg-app)' }}>
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[11px] font-semibold" style={{ color: 'var(--text-muted)' }}>
+                        Paleta
+                      </span>
+                      <div className="flex items-center gap-1.5">
+                        <label
+                          className="px-2.5 py-1 rounded text-[10px] font-semibold text-white cursor-pointer"
+                          style={{ backgroundColor: 'var(--primary-accent)' }}
+                        >
+                          De imagen
+                          <input
+                            type="file"
+                            accept="image/*"
+                            className="hidden"
+                            onChange={(e) => {
+                              const f = e.target.files?.[0];
+                              if (f) extractColorsFromPhoto(f);
+                              e.target.value = '';
+                            }}
+                          />
+                        </label>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            let hex = '#d9c078';
+                            const canvas = photoCanvasRef.current;
+                            if (canvas) {
+                              const ctx = canvas.getContext('2d');
+                              if (ctx) {
+                                const d = ctx.getImageData(
+                                  Math.floor(canvas.width / 2),
+                                  Math.floor(canvas.height / 2),
+                                  1,
+                                  1,
+                                ).data;
+                                const toHex = (n: number) => n.toString(16).padStart(2, '0');
+                                hex = `#${toHex(d[0])}${toHex(d[1])}${toHex(d[2])}`;
+                              }
+                            }
+                            setExtractedColors((prev) => [...prev, hex]);
+                            if (extractedPhotoUrl) {
+                              setExtractedPoints((prev) => [...prev, { x: 50, y: 50, fromImage: false }]);
+                            }
+                          }}
+                          className="px-2 py-1 rounded border text-[10px] font-semibold cursor-pointer hover:bg-white/5"
+                          style={{ borderColor: 'var(--border-color)', color: 'var(--primary-accent)' }}
+                          title="Agregar color a la lista"
+                        >
+                          + Color
+                        </button>
+                      </div>
+                    </div>
+                    {extractedColors.length > 0 && (
+                      <div className="space-y-2 pt-1 flex-1 min-h-0 flex flex-col">
+                        <div
+                          className={
+                            isPhotoPortrait
+                              ? 'flex gap-2.5 flex-1 min-h-0 items-center overflow-hidden'
+                              : 'grid grid-cols-2 gap-2.5 items-center flex-1 min-h-0 overflow-hidden'
+                          }
+                        >
+                          {extractedPhotoUrl && (
+                            <div
+                              ref={photoBoxRef}
+                              onPointerMove={(e) => {
+                                const idx = draggingColorIdxRef.current;
+                                const box = photoBoxRef.current?.getBoundingClientRect();
+                                const canvas = photoCanvasRef.current;
+                                if (idx === null || !box || !canvas) return;
+                                const xPct = Math.max(0, Math.min(100, ((e.clientX - box.left) / box.width) * 100));
+                                const yPct = Math.max(0, Math.min(100, ((e.clientY - box.top) / box.height) * 100));
+                                const px = Math.min(canvas.width - 1, Math.max(0, Math.round((xPct / 100) * (canvas.width - 1))));
+                                const py = Math.min(canvas.height - 1, Math.max(0, Math.round((yPct / 100) * (canvas.height - 1))));
+                                const ctx = canvas.getContext('2d');
+                                if (ctx) {
+                                  const pt = extractedPoints[idx];
+                                  if (pt?.fromImage !== false) {
+                                    const d = ctx.getImageData(px, py, 1, 1).data;
+                                    const toHex = (n: number) => n.toString(16).padStart(2, '0');
+                                    const hex = `#${toHex(d[0])}${toHex(d[1])}${toHex(d[2])}`;
+                                    setExtractedColors((prev) => prev.map((c, i) => (i === idx ? hex : c)));
+                                  }
+                                  setExtractedPoints((prev) =>
+                                    prev.map((p, i) => (i === idx ? { ...p, x: xPct, y: yPct } : p)),
+                                  );
+                                }
+                              }}
+                              onPointerUp={() => {
+                                draggingColorIdxRef.current = null;
+                              }}
+                              onPointerLeave={() => {
+                                draggingColorIdxRef.current = null;
+                              }}
+                              className={
+                                isPhotoPortrait
+                                  ? 'relative max-h-[210px] h-full w-auto max-w-[58%] shrink-0 rounded border border-white/15 overflow-hidden select-none'
+                                  : 'relative w-full max-h-[210px] rounded border border-white/15 overflow-hidden select-none'
+                              }
+                            >
+                              <img
+                                src={extractedPhotoUrl}
+                                alt="Referencia"
+                                className={
+                                  isPhotoPortrait
+                                    ? 'max-h-[210px] h-full w-auto object-contain block pointer-events-none'
+                                    : 'w-full max-h-[210px] object-contain block pointer-events-none'
+                                }
+                              />
+                              {extractedPoints.map((pt, idx) => (
+                                <button
+                                  key={idx}
+                                  type="button"
+                                  onPointerDown={(e) => {
+                                    e.stopPropagation();
+                                    draggingColorIdxRef.current = idx;
+                                  }}
+                                  className="absolute w-6 h-6 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-white shadow-md cursor-grab active:cursor-grabbing flex items-center justify-center text-[10px] font-bold text-white"
+                                  style={{
+                                    left: `${pt.x}%`,
+                                    top: `${pt.y}%`,
+                                    backgroundColor: extractedColors[idx] || '#ffffff',
+                                    textShadow: '0 1px 2px rgba(0,0,0,0.9)',
+                                  }}
+                                  title={`Color ${idx + 1}: ${extractedColors[idx]}`}
+                                >
+                                  {idx + 1}
+                                </button>
+                              ))}
+                            </div>
+                          )}
+                          <div className="space-y-1.5 flex-1 min-w-0">
+                            <div className="space-y-1.5 max-h-[165px] overflow-y-auto studio-scroll pr-1">
+                              {extractedColors.map((hex, idx) => (
+                                <div key={idx} className="flex items-center gap-2">
+                                  <span
+                                    className="w-5 h-5 rounded-full text-[10px] font-bold flex items-center justify-center shrink-0 border border-white/20"
+                                    style={{ backgroundColor: hex, color: '#fff', textShadow: '0 1px 2px rgba(0,0,0,0.8)' }}
+                                  >
+                                    {idx + 1}
+                                  </span>
+                                  <div className="flex-1 min-w-0">
+                                    <ColorPickerPopover
+                                      label=""
+                                      value={hex}
+                                      onChange={(val) => {
+                                        setExtractedColors((prev) =>
+                                          prev.map((c, i) => (i === idx ? val : c)),
+                                        );
+                                        setExtractedPoints((prev) =>
+                                          prev.map((p, i) => (i === idx ? { ...p, fromImage: false } : p)),
+                                        );
+                                      }}
+                                      allowGradient={false}
+                                    />
+                                  </div>
+                                </div>
+                              ))}
+                            </div>
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            try {
+                              const raw = localStorage.getItem('invited_saved_colors');
+                              const existing: string[] = raw ? JSON.parse(raw) : [];
+                              const merged = Array.from(new Set([...extractedColors, ...existing]));
+                              localStorage.setItem('invited_saved_colors', JSON.stringify(merged));
+                              window.dispatchEvent(new Event('invited_saved_colors_updated'));
+                            } catch {
+                              // ignore
+                            }
+                          }}
+                          className="w-full py-1.5 rounded text-[11px] font-semibold text-white cursor-pointer"
+                          style={{ backgroundColor: 'var(--primary-accent)' }}
+                        >
+                          Aplicar
+                        </button>
+                      </div>
+                    )}
+                  </div>
                 </>
               )}
 
               {tab === 'background' && (
                 <>
+                  <div className="p-2.5 rounded-lg border space-y-2 flex-1 min-h-0 flex flex-col" style={{ borderColor: 'var(--border-color)', backgroundColor: 'var(--bg-app)' }}>
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[11px] font-semibold" style={{ color: 'var(--text-muted)' }}>
+                        Paleta
+                      </span>
+                      <div className="flex items-center gap-1.5">
+                        <label
+                          className="px-2.5 py-1 rounded text-[10px] font-semibold text-white cursor-pointer"
+                          style={{ backgroundColor: 'var(--primary-accent)' }}
+                        >
+                          De imagen
+                          <input
+                            type="file"
+                            accept="image/*"
+                            className="hidden"
+                            onChange={(e) => {
+                              const f = e.target.files?.[0];
+                              if (f) extractColorsFromPhoto(f);
+                              e.target.value = '';
+                            }}
+                          />
+                        </label>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            let hex = '#d9c078';
+                            const canvas = photoCanvasRef.current;
+                            if (canvas) {
+                              const ctx = canvas.getContext('2d');
+                              if (ctx) {
+                                const d = ctx.getImageData(
+                                  Math.floor(canvas.width / 2),
+                                  Math.floor(canvas.height / 2),
+                                  1,
+                                  1,
+                                ).data;
+                                const toHex = (n: number) => n.toString(16).padStart(2, '0');
+                                hex = `#${toHex(d[0])}${toHex(d[1])}${toHex(d[2])}`;
+                              }
+                            }
+                            setExtractedColors((prev) => [...prev, hex]);
+                            if (extractedPhotoUrl) {
+                              setExtractedPoints((prev) => [...prev, { x: 50, y: 50, fromImage: false }]);
+                            }
+                          }}
+                          className="px-2 py-1 rounded border text-[10px] font-semibold cursor-pointer hover:bg-white/5"
+                          style={{ borderColor: 'var(--border-color)', color: 'var(--primary-accent)' }}
+                          title="Agregar color a la lista"
+                        >
+                          + Color
+                        </button>
+                      </div>
+                    </div>
+                    {extractedColors.length > 0 && (
+                      <div className="flex items-center gap-1.5 pt-1">
+                        {extractedColors.map((hex) => (
+                          <button
+                            key={hex}
+                            type="button"
+                            onClick={() => setDraft((d) => ({ ...d, backgroundColor: hex }))}
+                            className="w-6 h-6 rounded border border-white/20 cursor-pointer"
+                            style={{ backgroundColor: hex }}
+                            title={`Usar ${hex} como fondo`}
+                          />
+                        ))}
+                      </div>
+                    )}
+                  </div>
                   <div className="space-y-1">
                     <span className="text-[11px] font-semibold" style={{ color: 'var(--text-muted)' }}>
                       Estilo de fondo

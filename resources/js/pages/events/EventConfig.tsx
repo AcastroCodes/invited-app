@@ -23,10 +23,12 @@ import {
   Tv,
   X,
   QrCode,
+  Sparkles,
 } from 'lucide-react';
 import InvitationManager from '../../components/events/InvitationManager';
 import GuestManager from '../../components/events/GuestManager';
 import PhotoManager from '../../components/events/PhotoManager';
+import MemoriesManager from '../../components/events/MemoriesManager';
 import api from '../../lib/api';
 import type { Event } from '../../types';
 
@@ -85,6 +87,13 @@ const ALL_SERVICES = [
     description: 'Subida de fotos en vivo por invitados vía QR, moderación en directo y proyección en pantalla.',
     icon: Camera,
   },
+  {
+    id: 'MEMORIES',
+    name: 'Memories',
+    fullName: 'Memories',
+    description: 'Servicio de recuerdos del evento.',
+    icon: Sparkles,
+  },
 ];
 
 export default function EventConfig() {
@@ -100,6 +109,7 @@ export default function EventConfig() {
   const [error, setError] = useState('');
   const [activeTab, setActiveTab] = useState<string>(tabParam ? tabParam.toUpperCase() : 'INVITADOS');
   const [photoSubTab, setPhotoSubTab] = useState<'app_movil' | 'display' | 'moderation' | 'qr'>('app_movil');
+  const [memoriesSubTab, setMemoriesSubTab] = useState<'screens' | 'audios'>('screens');
   const [showQrModal, setShowQrModal] = useState(false);
 
   const fetchEvent = () => {
@@ -467,6 +477,48 @@ export default function EventConfig() {
           );
         })()}
 
+        {/* Recuadro de Configuración para Servicio MEMORIES en la barra de servicios */}
+        {activeTab === 'MEMORIES' && (
+          <div className="absolute right-4 flex items-center z-30">
+            <div
+              className="flex flex-col justify-center px-2.5 py-1.5 h-[52px] rounded-lg shrink-0 shadow-xl bg-white border-[3.5px] leading-none"
+              style={{
+                borderColor: 'var(--primary-accent)',
+                color: 'var(--text-main)',
+              }}
+            >
+              <span className="text-[8.5px] font-black uppercase tracking-wider text-slate-800 text-center mb-1.5">
+                Configuración
+              </span>
+              <div className="flex items-center gap-1 h-[22px]">
+                {[
+                  { id: 'audios', label: 'Mensajes', icon: Sparkles },
+                  { id: 'screens', label: 'Config', icon: Sliders },
+                ].map((sub) => {
+                  const SubIcon = sub.icon;
+                  const isSubActive = memoriesSubTab === sub.id;
+                  return (
+                    <button
+                      key={sub.id}
+                      type="button"
+                      onClick={() => setMemoriesSubTab(sub.id as 'screens' | 'audios')}
+                      className="h-full px-2 py-0.5 text-[9.5px] font-black uppercase tracking-wider rounded transition-all flex items-center gap-1 cursor-pointer"
+                      style={{
+                        backgroundColor: isSubActive ? 'var(--primary-accent)' : 'transparent',
+                        color: isSubActive ? '#ffffff' : '#475569',
+                      }}
+                      title={sub.label}
+                    >
+                      <SubIcon size={12} />
+                      {isSubActive && <span>{sub.label}</span>}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          </div>
+        )}
+
         {/* Recuadros para Servicio FOTOS: Configuración Centrado con el Logo y QR a la extrema derecha */}
         {activeTab === 'FOTOS' && (
           <>
@@ -631,6 +683,13 @@ export default function EventConfig() {
           <InvitationManager eventId={event.id} />
         ) : activeTab === 'FOTOS' ? (
           <PhotoManager eventId={event.id} activeSubTab={photoSubTab} onSubTabChange={setPhotoSubTab} />
+        ) : activeTab === 'MEMORIES' ? (
+          <MemoriesManager
+            eventId={event.id}
+            event={event}
+            activeSubTab={memoriesSubTab}
+            onSubTabChange={setMemoriesSubTab}
+          />
         ) : (
           ALL_SERVICES.map((srv) => {
             if (activeTab !== srv.id || (!event.services?.includes(srv.id) && srv.id !== 'INVITADOS')) return null;

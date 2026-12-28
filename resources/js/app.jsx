@@ -21,6 +21,7 @@ import EventConfig from './pages/events/EventConfig.tsx';
 import GuestList from './pages/events/GuestList.tsx';
 import TableList from './pages/events/TableList.tsx';
 import InvitationDesigner from './pages/events/InvitationDesigner.tsx';
+import CardsManager from './pages/cards/CardsManager.tsx';
 import InvitationViewer from './pages/events/InvitationViewer.tsx';
 import PublicEventPhotos from './pages/events/PublicEventPhotos.tsx';
 import RawayanaMonitor from './pages/RawayanaMonitor.tsx';
@@ -91,6 +92,8 @@ function App() {
                                 <Route path="/events/:id/invitations/:invitationId/designer" element={<InvitationDesigner />} />
                                 <Route path="/events/:id/guests" element={<GuestList />} />
                                 <Route path="/events/:id/tables" element={<TableList />} />
+                                <Route path="/cards" element={<CardsManager />} />
+                                <Route path="/cards/:cardId/designer" element={<CardsManager />} />
                             </Route>
                             
                             <Route path="*" element={<Navigate to="/" replace />} />
