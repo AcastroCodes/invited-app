@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Mic, Play, Square, RotateCcw, Send, Volume2, Trash2, Download, Check, Loader2, Sparkles, Save, Image as ImageIcon } from 'lucide-react';
 import { ColorPickerPopover } from '../ColorPickerPopover';
 import { SliderPicker } from '../SliderPicker';
@@ -8,8 +8,8 @@ import api from '../../lib/api';
 interface MemoriesManagerProps {
   eventId: number;
   event?: any;
-  activeSubTab?: 'screens' | 'audios';
-  onSubTabChange?: (tab: 'screens' | 'audios') => void;
+  activeSubTab?: 'screens' | 'audios' | 'install';
+  onSubTabChange?: (tab: 'screens' | 'audios' | 'install') => void;
 }
 
 interface MemoryMessage {
@@ -22,10 +22,10 @@ interface MemoryMessage {
 }
 
 export default function MemoriesManager({ eventId, event, activeSubTab, onSubTabChange }: MemoriesManagerProps) {
-  const [subTabInternal, setSubTabInternal] = useState<'screens' | 'audios'>('screens');
+  const [subTabInternal, setSubTabInternal] = useState<'screens' | 'audios' | 'install'>('screens');
   const [selectedScreen, setSelectedScreen] = useState<'fondo' | 'texto' | 'botones' | 'logo' | 'config'>('fondo');
   const subTab = activeSubTab ?? subTabInternal;
-  const setSubTab = (tab: 'screens' | 'audios') => {
+  const setSubTab = (tab: 'screens' | 'audios' | 'install') => {
     setSubTabInternal(tab);
     onSubTabChange?.(tab);
   };
@@ -45,6 +45,7 @@ export default function MemoriesManager({ eventId, event, activeSubTab, onSubTab
   const [textBodyColor, setTextBodyColor] = useState('#94A3B8');
   const [iconColor, setIconColor] = useState('#E91E63');
   const [waveColor, setWaveColor] = useState('#E91E63');
+  const [waveSecondaryColor, setWaveSecondaryColor] = useState('#CBD5E1');
   const [btnState, setBtnState] = useState<'normal' | 'hover'>('normal');
   const [btnColor, setBtnColor] = useState('#E91E63');
   const [btnMode, setBtnMode] = useState<'solid' | 'gradient' | 'image'>('solid');
@@ -120,6 +121,53 @@ export default function MemoriesManager({ eventId, event, activeSubTab, onSubTab
   const [audios, setAudios] = useState<MemoryMessage[]>([]);
   const [loadingAudios, setLoadingAudios] = useState(false);
 
+  const previewGridRef = useRef<HTMLDivElement | null>(null);
+  const [previewLayout, setPreviewLayout] = useState<{ cols: 2 | 4; scale: number }>({
+    cols: 2,
+    scale: 0.72,
+  });
+
+  useEffect(() => {
+    const el = previewGridRef.current;
+    if (!el) return;
+
+    const computeLayout = () => {
+      const availW = el.clientWidth || 380;
+      const rectTop = el.getBoundingClientRect().top;
+      const availH = Math.max(380, window.innerHeight - Math.max(0, rectTop) - 12);
+      const pad = 24;
+      const gap = 12;
+      const labelH = 0;
+
+      const scale4W = (availW - pad - gap * 3) / (4 * 240);
+      const scale4H = (availH - pad - labelH) / 320;
+      const scale4 = Math.min(scale4W, scale4H);
+
+      if (scale4 >= 0.58) {
+        setPreviewLayout({
+          cols: 4,
+          scale: Math.max(0.58, Math.min(1, scale4)),
+        });
+      } else {
+        const scale2W = (availW - pad - gap) / (2 * 240);
+        const scale2H = (availH - pad - gap - labelH * 2) / (2 * 320);
+        setPreviewLayout({
+          cols: 2,
+          scale: Math.max(0.5, Math.min(1, Math.min(scale2W, scale2H))),
+        });
+      }
+    };
+
+    computeLayout();
+    const ro = new ResizeObserver(computeLayout);
+    ro.observe(el);
+    window.addEventListener('resize', computeLayout);
+    return () => {
+      ro.disconnect();
+      window.removeEventListener('resize', computeLayout);
+    };
+  }, [subTab]);
+
   useEffect(() => {
     const ms = event?.mobile_settings || {};
     if (ms.bg_mode) setBgMode(ms.bg_mode);
@@ -137,6 +185,7 @@ export default function MemoriesManager({ eventId, event, activeSubTab, onSubTab
     if (ms.text_body_color) setTextBodyColor(ms.text_body_color);
     if (ms.icon_color) setIconColor(ms.icon_color);
     if (ms.wave_color) setWaveColor(ms.wave_color);
+    if (ms.wave_secondary_color) setWaveSecondaryColor(ms.wave_secondary_color);
     if (ms.btn_color) setBtnColor(ms.btn_color);
     if (ms.btn_mode) setBtnMode(ms.btn_mode);
     if (ms.btn_grad_start) setBtnGradStart(ms.btn_grad_start);
@@ -198,6 +247,16 @@ export default function MemoriesManager({ eventId, event, activeSubTab, onSubTab
     if (subTab === 'audios') {
       void loadAudios();
     }
+    if (subTab === 'install') {
+      const id = 'esp-web-tools-script';
+      if (!document.getElementById(id)) {
+        const s = document.createElement('script');
+        s.id = id;
+        s.type = 'module';
+        s.src = 'https://unpkg.com/esp-web-tools@10/dist/web/install-button.js?module';
+        document.head.appendChild(s);
+      }
+    }
   }, [subTab, eventId]);
 
   const handleSave = async () => {
@@ -220,6 +279,7 @@ export default function MemoriesManager({ eventId, event, activeSubTab, onSubTab
         text_body_color: textBodyColor,
         icon_color: iconColor,
         wave_color: waveColor,
+        wave_secondary_color: waveSecondaryColor,
         btn_color: btnColor,
         btn_mode: btnMode,
         btn_grad_start: btnGradStart,
@@ -392,16 +452,23 @@ export default function MemoriesManager({ eventId, event, activeSubTab, onSubTab
     <div className="flex flex-col gap-4 flex-1 min-h-0">
       {subTab === 'screens' ? (
         <div className="grid grid-cols-1 lg:grid-cols-[auto_1fr] gap-4 items-start">
-          {/* Vista previa de las 3 pantallas dinámicas (240x320) */}
-          <div className="flex flex-wrap lg:flex-nowrap gap-4 justify-center p-4 rounded-xl border" style={{ borderColor: 'var(--border-color)', backgroundColor: 'var(--bg-card)' }}>
+          {/* Vista previa inteligente de las 4 pantallas (240x320): 4x1 si caben, si no 2x2 */}
+          <div
+            ref={previewGridRef}
+            className={`grid gap-4 justify-items-center p-4 rounded-xl border ${
+              previewLayout.cols === 4 ? 'grid-cols-4' : 'grid-cols-2'
+            }`}
+            style={{ borderColor: 'var(--border-color)', backgroundColor: 'var(--bg-card)' }}
+          >
             {/* Pantalla 1: Inicio del Evento */}
-            <div className="flex flex-col items-center gap-2">
-              <span className="text-[11px] font-semibold" style={{ color: 'var(--text-muted)' }}>
-                Inicio del Evento
-              </span>
+            <div className="flex flex-col items-center">
               <div
-                className="w-[240px] h-[320px] rounded-2xl border-[3px] border-[#30363d] shadow-xl p-4 flex flex-col items-center justify-between relative overflow-hidden"
-                style={screenBgStyle}
+                className="relative overflow-hidden rounded-xl border-[2px] border-[#30363d] shadow-xl"
+                style={{ width: `${Math.round(240 * previewLayout.scale)}px`, height: `${Math.round(320 * previewLayout.scale)}px` }}
+              >
+              <div
+                className="w-[240px] h-[320px] p-4 flex flex-col items-center justify-between absolute top-0 left-0 overflow-hidden"
+                style={{ ...screenBgStyle, transform: `scale(${previewLayout.scale})`, transformOrigin: 'top left' }}
               >
                 <div
                   className="w-[180px] h-[160px] flex items-center justify-center my-auto"
@@ -416,102 +483,151 @@ export default function MemoriesManager({ eventId, event, activeSubTab, onSubTab
                   )}
                 </div>
                 <div
-                  className="rounded-xl px-4 py-2 text-[11px] font-semibold flex flex-col items-center gap-1 min-w-[78px]"
+                  className="w-[100px] h-[50px] text-[11px] font-semibold flex flex-col items-center justify-center gap-0.5 shrink-0"
                   style={btnBgStyle}
                 >
                   <Mic className="w-4 h-4" />
                   <span>Grabar</span>
                 </div>
               </div>
+              </div>
             </div>
 
-            {/* Pantalla 2: Grabando */}
-            <div className="flex flex-col items-center gap-2">
-              <span className="text-[11px] font-semibold" style={{ color: 'var(--text-muted)' }}>
-                Grabando (máx. 4 min)
-              </span>
+            {/* Pantalla 2: Cuenta Regresiva (3, 2, 1) */}
+            <div className="flex flex-col items-center">
               <div
-                className="w-[240px] h-[320px] rounded-2xl border-[3px] border-[#30363d] shadow-xl p-4 flex flex-col items-center justify-between"
-                style={screenBgStyle}
+                className="relative overflow-hidden rounded-xl border-[2px] border-[#30363d] shadow-xl"
+                style={{ width: `${Math.round(240 * previewLayout.scale)}px`, height: `${Math.round(320 * previewLayout.scale)}px` }}
               >
-                <span className="text-[11px] px-2.5 py-0.5 rounded-full bg-white/10 text-rose-400 font-semibold">
-                  ● GRABANDO
-                </span>
-                <div className="flex items-center gap-1 h-12">
-                  {[14, 28, 20, 38, 18, 32, 12, 26, 16].map((h, i) => (
+              <div
+                className="w-[240px] h-[320px] p-4 flex flex-col items-center justify-center absolute top-0 left-0 overflow-hidden"
+                style={{ ...screenBgStyle, transform: `scale(${previewLayout.scale})`, transformOrigin: 'top left' }}
+              >
+                <div className="relative w-[156px] h-[156px] flex items-center justify-center">
+                  <svg className="w-full h-full -rotate-90" viewBox="0 0 120 120">
+                    <circle
+                      cx="60"
+                      cy="60"
+                      r="52"
+                      fill="none"
+                      stroke={waveSecondaryColor}
+                      strokeWidth="7"
+                    />
+                    <circle
+                      cx="60"
+                      cy="60"
+                      r="52"
+                      fill="none"
+                      stroke={waveColor}
+                      strokeWidth="7"
+                      strokeDasharray="326.73"
+                      strokeDashoffset="81.68"
+                    />
+                  </svg>
+                  <span
+                    className="absolute text-5xl font-extrabold"
+                    style={{ color: textTitleColor }}
+                  >
+                    3
+                  </span>
+                </div>
+              </div>
+              </div>
+            </div>
+
+            {/* Pantalla 3: Grabando */}
+            <div className="flex flex-col items-center">
+              <div
+                className="relative overflow-hidden rounded-xl border-[2px] border-[#30363d] shadow-xl"
+                style={{ width: `${Math.round(240 * previewLayout.scale)}px`, height: `${Math.round(320 * previewLayout.scale)}px` }}
+              >
+              <div
+                className="w-[240px] h-[320px] p-4 flex flex-col items-center justify-between absolute top-0 left-0 overflow-hidden"
+                style={{ ...screenBgStyle, transform: `scale(${previewLayout.scale})`, transformOrigin: 'top left' }}
+              >
+                <div className="flex items-center gap-2 pt-1">
+                  <Mic className="w-4 h-4" style={{ color: iconColor }} />
+                  <span className="text-sm font-bold" style={{ color: textSubtitleColor }}>
+                    Grabando
+                  </span>
+                </div>
+                <div className="flex items-center gap-1.5 h-16">
+                  {[12, 24, 38, 28, 46, 32, 42, 26, 16, 10].map((h, i) => (
                     <span
                       key={i}
-                      className="w-1.5 rounded"
+                      className="w-2 rounded-full"
                       style={{ height: `${h}px`, backgroundColor: waveColor }}
                     />
                   ))}
                 </div>
-                <div className="w-full space-y-2 flex flex-col items-center">
-                  <div className="text-4xl font-extrabold tracking-wide" style={{ color: waveColor }}>
-                    03:42
-                  </div>
-                  <div className="w-full h-2.5 rounded-full bg-white/15 overflow-hidden">
-                    <div className="w-[35%] h-full" style={{ backgroundColor: waveColor }} />
-                  </div>
+                <div
+                  className="text-3xl font-extrabold tracking-wide font-mono"
+                  style={{ color: textTitleColor }}
+                >
+                  {String(Math.floor(maxRecordSec / 60)).padStart(2, '0')}:{String(maxRecordSec % 60).padStart(2, '0')}
                 </div>
-                <div className="flex gap-2.5 w-full justify-center">
-                  <div
-                    className="rounded-xl px-3 py-2 text-[11px] font-semibold flex flex-col items-center gap-1 min-w-[78px] border"
-                    style={secBtnBgStyle}
-                  >
-                    <RotateCcw className="w-4 h-4" />
-                    <span>Regresar</span>
-                  </div>
-                  <div
-                    className="rounded-xl px-3 py-2 text-[11px] font-semibold flex flex-col items-center gap-1 min-w-[78px]"
-                    style={btnBgStyle}
-                  >
-                    <Square className="w-4 h-4" />
-                    <span>Parar</span>
-                  </div>
+                <div
+                  className="w-[100px] h-[50px] text-[11px] font-semibold flex flex-col items-center justify-center gap-0.5 shrink-0"
+                  style={btnBgStyle}
+                >
+                  <Square className="w-4 h-4 fill-current" />
+                  <span>Parar</span>
                 </div>
+              </div>
               </div>
             </div>
 
-            {/* Pantalla 3: Escuchar y Enviar */}
-            <div className="flex flex-col items-center gap-2">
-              <span className="text-[11px] font-semibold" style={{ color: 'var(--text-muted)' }}>
-                Escuchar y Enviar
-              </span>
+            {/* Pantalla 4: Revisión del mensaje */}
+            <div className="flex flex-col items-center">
               <div
-                className="w-[240px] h-[320px] rounded-2xl border-[3px] border-[#30363d] shadow-xl p-4 flex flex-col items-center justify-between"
-                style={screenBgStyle}
+                className="relative overflow-hidden rounded-xl border-[2px] border-[#30363d] shadow-xl"
+                style={{ width: `${Math.round(240 * previewLayout.scale)}px`, height: `${Math.round(320 * previewLayout.scale)}px` }}
               >
-                <span className="text-[11px] px-2.5 py-0.5 rounded-full bg-white/10">
-                  Mensaje listo (18s)
+              <div
+                className="w-[240px] h-[320px] p-4 flex flex-col items-center justify-between absolute top-0 left-0 overflow-hidden"
+                style={{ ...screenBgStyle, transform: `scale(${previewLayout.scale})`, transformOrigin: 'top left' }}
+              >
+                <span className="text-sm font-bold pt-1 text-center" style={{ color: textTitleColor }}>
+                  Revisión del mensaje
                 </span>
-                <div className="flex flex-col items-center gap-1.5 text-center">
-                  <Volume2 className="w-8 h-8" style={{ color: iconColor }} />
-                  <span className="text-sm font-semibold">¿Enviar tu saludo?</span>
+                <div className="flex items-center gap-1.5 h-14">
+                  {[10, 18, 30, 40, 26, 46, 34, 22, 36, 28, 16, 10].map((h, i) => (
+                    <span
+                      key={i}
+                      className="w-2 rounded-full"
+                      style={{
+                        height: `${h}px`,
+                        backgroundColor: i < 5 ? waveColor : waveSecondaryColor,
+                      }}
+                    />
+                  ))}
                 </div>
-                <div
-                  className="rounded-xl px-4 py-2 text-[11px] font-semibold flex flex-col items-center gap-1 min-w-[84px] border"
-                  style={secBtnBgStyle}
-                >
-                  <Play className="w-4 h-4" />
-                  <span>Escuchar</span>
-                </div>
-                <div className="flex gap-2.5 w-full justify-center">
+                <div className="w-full flex flex-col items-center gap-2.5">
                   <div
-                    className="rounded-xl px-3 py-2 text-[11px] font-semibold flex flex-col items-center gap-1 min-w-[78px] border"
+                    className="w-[100px] h-[50px] text-[11px] font-semibold flex flex-col items-center justify-center gap-0.5 shrink-0"
                     style={secBtnBgStyle}
                   >
-                    <RotateCcw className="w-4 h-4" />
-                    <span>Regresar</span>
+                    <Play className="w-4 h-4 fill-current" />
+                    <span>Escuchar</span>
                   </div>
-                  <div
-                    className="rounded-xl px-3 py-2 text-[11px] font-semibold flex flex-col items-center gap-1 min-w-[78px]"
-                    style={btnBgStyle}
-                  >
-                    <Send className="w-4 h-4" />
-                    <span>Enviar</span>
+                  <div className="flex gap-2 w-full justify-center">
+                    <div
+                      className="w-[100px] h-[50px] text-[11px] font-semibold flex flex-col items-center justify-center gap-0.5 shrink-0"
+                      style={secBtnBgStyle}
+                    >
+                      <RotateCcw className="w-4 h-4" />
+                      <span>Regresar</span>
+                    </div>
+                    <div
+                      className="w-[100px] h-[50px] text-[11px] font-semibold flex flex-col items-center justify-center gap-0.5 shrink-0"
+                      style={btnBgStyle}
+                    >
+                      <Save className="w-4 h-4" />
+                      <span>Guardar</span>
+                    </div>
                   </div>
                 </div>
+              </div>
               </div>
             </div>
           </div>
@@ -900,26 +1016,44 @@ export default function MemoriesManager({ eventId, event, activeSubTab, onSubTab
                       />
                     </div>
                   </div>
-                  <div
-                    className="p-4 rounded-xl border space-y-2.5"
-                    style={{ borderColor: 'var(--border-color)', backgroundColor: 'var(--bg-card)' }}
-                  >
-                    <h4 className="text-[11px] font-bold uppercase tracking-wider" style={{ color: 'var(--primary-accent)' }}>
-                      Icono
-                    </h4>
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  <div className="grid grid-cols-1 sm:grid-cols-[1fr_2fr] gap-3">
+                    <div
+                      className="p-4 rounded-xl border space-y-2.5"
+                      style={{ borderColor: 'var(--border-color)', backgroundColor: 'var(--bg-card)' }}
+                    >
+                      <h4 className="text-[11px] font-bold uppercase tracking-wider" style={{ color: 'var(--primary-accent)' }}>
+                        Icono
+                      </h4>
                       <ColorPickerPopover
                         label="Color de icono"
                         value={iconColor}
                         onChange={setIconColor}
                         allowGradient={false}
                       />
-                      <ColorPickerPopover
-                        label="Color onda / elementos"
-                        value={waveColor}
-                        onChange={setWaveColor}
-                        allowGradient={false}
-                      />
+                    </div>
+
+                    {/* Elementos: ondas y círculo */}
+                    <div
+                      className="p-4 rounded-xl border space-y-2.5"
+                      style={{ borderColor: 'var(--border-color)', backgroundColor: 'var(--bg-card)' }}
+                    >
+                      <h4 className="text-[11px] font-bold uppercase tracking-wider" style={{ color: 'var(--primary-accent)' }}>
+                        Elementos
+                      </h4>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                        <ColorPickerPopover
+                          label="Color principal"
+                          value={waveColor}
+                          onChange={setWaveColor}
+                          allowGradient={false}
+                        />
+                        <ColorPickerPopover
+                          label="Color secundario"
+                          value={waveSecondaryColor}
+                          onChange={setWaveSecondaryColor}
+                          allowGradient={false}
+                        />
+                      </div>
                     </div>
                   </div>
                 </div>
@@ -1112,7 +1246,7 @@ export default function MemoriesManager({ eventId, event, activeSubTab, onSubTab
                       </h4>
                       <div className="grid grid-cols-2 gap-2.5">
                         <ColorPickerPopover
-                          label={`Color de letra (${isHover ? 'Sobre' : 'Normal'})`}
+                          label="Color de la Letra"
                           value={isHover ? btnTextHoverColor : btnTextColor}
                           onChange={isHover ? setBtnTextHoverColor : setBtnTextColor}
                           allowGradient={false}
@@ -1358,7 +1492,7 @@ export default function MemoriesManager({ eventId, event, activeSubTab, onSubTab
                           Texto y Redondez
                         </h4>
                         <div className="grid grid-cols-2 gap-2.5">
-                          <ColorPickerPopover label="Color de letra" value={btnSecTextColor} onChange={setBtnSecTextColor} allowGradient={false} />
+                          <ColorPickerPopover label="Color de la Letra" value={btnSecTextColor} onChange={setBtnSecTextColor} allowGradient={false} />
                           <SliderPicker label="Radio" value={btnSecRadius} min={0} max={32} unit="px" onChange={setBtnSecRadius} />
                         </div>
                       </div>
@@ -1486,138 +1620,225 @@ export default function MemoriesManager({ eventId, event, activeSubTab, onSubTab
                     Configuración del dispositivo
                   </h3>
 
-                  {/* Grabación */}
-                  <div
-                    className="p-3 rounded-lg border space-y-2.5"
-                    style={{ borderColor: 'var(--border-color)', backgroundColor: 'var(--bg-app)' }}
-                  >
-                    <p className="text-[11px] font-bold uppercase tracking-wider" style={{ color: 'var(--text-muted)' }}>
-                      Grabación
-                    </p>
-                    <SliderPicker
-                      label="Duración máxima"
-                      value={maxRecordSec}
-                      min={15}
-                      max={600}
-                      step={15}
-                      unit="s"
-                      valuePrefix={renderHMSBadge(maxRecordSec)}
-                      onChange={setMaxRecordSec}
-                    />
-                  </div>
-
-                  {/* Protector de pantalla */}
-                  <div
-                    className="p-3 rounded-lg border space-y-2.5"
-                    style={{ borderColor: 'var(--border-color)', backgroundColor: 'var(--bg-app)' }}
-                  >
-                    <label className="flex items-center gap-2 text-[11px] font-bold uppercase tracking-wider cursor-pointer" style={{ color: 'var(--text-muted)' }}>
-                      <input
-                        type="checkbox"
-                        checked={screensaverEnabled}
-                        onChange={(e) => setScreensaverEnabled(e.target.checked)}
-                        className="accent-[var(--primary-accent)] rounded cursor-pointer"
-                      />
-                      <span>Protector de pantalla</span>
-                    </label>
-                    {screensaverEnabled && (
+                  {/* Fila 1: Grabación + Mensaje de voz */}
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-stretch">
+                    {/* Grabación */}
+                    <div
+                      className="p-3 rounded-lg border space-y-2.5"
+                      style={{ borderColor: 'var(--border-color)', backgroundColor: 'var(--bg-app)' }}
+                    >
+                      <p className="text-[11px] font-bold uppercase tracking-wider" style={{ color: 'var(--text-muted)' }}>
+                        Grabación
+                      </p>
                       <SliderPicker
-                        label="Tiempo de espera"
-                        value={screensaverTimeoutSec}
-                        min={5}
-                        max={300}
-                        step={5}
-                        unit="s"
-                        valuePrefix={renderHMSBadge(screensaverTimeoutSec)}
-                        onChange={setScreensaverTimeoutSec}
-                      />
-                    )}
-                  </div>
-
-                  {/* Poner en reposo */}
-                  <div
-                    className="p-3 rounded-lg border space-y-2.5"
-                    style={{ borderColor: 'var(--border-color)', backgroundColor: 'var(--bg-app)' }}
-                  >
-                    <label className="flex items-center gap-2 text-[11px] font-bold uppercase tracking-wider cursor-pointer" style={{ color: 'var(--text-muted)' }}>
-                      <input
-                        type="checkbox"
-                        checked={sleepEnabled}
-                        onChange={(e) => setSleepEnabled(e.target.checked)}
-                        className="accent-[var(--primary-accent)] rounded cursor-pointer"
-                      />
-                      <span>Poner en reposo</span>
-                    </label>
-                    {sleepEnabled && (
-                      <SliderPicker
-                        label="Tiempo de espera"
-                        value={sleepTimeoutSec}
+                        label="Duración máxima"
+                        value={maxRecordSec}
                         min={15}
-                        max={900}
+                        max={600}
                         step={15}
                         unit="s"
-                        valuePrefix={renderHMSBadge(sleepTimeoutSec)}
-                        onChange={setSleepTimeoutSec}
+                        valuePrefix={renderHMSBadge(maxRecordSec)}
+                        onChange={setMaxRecordSec}
                       />
-                    )}
-                  </div>
+                    </div>
 
-                  {/* Mensaje de voz */}
-                  <div
-                    className="p-3 rounded-lg border space-y-2.5"
-                    style={{ borderColor: 'var(--border-color)', backgroundColor: 'var(--bg-app)' }}
-                  >
-                    <p className="text-[11px] font-bold uppercase tracking-wider" style={{ color: 'var(--text-muted)' }}>
-                      Mensaje de voz
-                    </p>
-                    <p className="text-[11px] leading-relaxed" style={{ color: 'var(--text-muted)' }}>
-                      Suba un archivo de sonido que diga: <span style={{ color: 'var(--text-main)' }}>"Diga su nombre y apellido y deje su mensaje antes que termine el tiempo"</span>
-                    </p>
-                    <div className="flex flex-wrap items-center gap-2">
-                      <label
-                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[11px] font-semibold text-white cursor-pointer"
-                        style={{ backgroundColor: 'var(--primary-accent)' }}
-                      >
-                        <span>{uploadingVoicePrompt ? 'Subiendo...' : 'Subir audio'}</span>
-                        <input
-                          type="file"
-                          accept="audio/*,.mp3,.wav,.ogg,.m4a"
-                          className="hidden"
-                          disabled={uploadingVoicePrompt}
-                          onChange={async (e) => {
-                            const file = e.target.files?.[0];
-                            if (!file) return;
-                            setUploadingVoicePrompt(true);
-                            try {
-                              const uploaded = await invitationApi.uploadMedia(file);
-                              setVoicePromptUrl(uploaded.url);
-                            } catch {
-                              // ignore
-                            } finally {
-                              setUploadingVoicePrompt(false);
-                              e.target.value = '';
-                            }
-                          }}
-                        />
-                      </label>
-                      {voicePromptUrl && (
-                        <button
-                          type="button"
-                          onClick={() => setVoicePromptUrl(null)}
-                          className="text-[11px] text-rose-400 hover:underline cursor-pointer"
+                    {/* Mensaje de voz */}
+                    <div
+                      className="p-3 rounded-lg border space-y-2.5"
+                      style={{ borderColor: 'var(--border-color)', backgroundColor: 'var(--bg-app)' }}
+                    >
+                      <p className="text-[11px] font-bold uppercase tracking-wider" style={{ color: 'var(--text-muted)' }}>
+                        Mensaje de voz
+                      </p>
+                      <p className="text-[11px] leading-relaxed" style={{ color: 'var(--text-muted)' }}>
+                        Suba un archivo de sonido que diga: <span style={{ color: 'var(--text-main)' }}>"Diga su nombre y apellido y deje su mensaje antes que termine el tiempo"</span>
+                      </p>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <label
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[11px] font-semibold text-white cursor-pointer"
+                          style={{ backgroundColor: 'var(--primary-accent)' }}
                         >
-                          Quitar
-                        </button>
+                          <span>{uploadingVoicePrompt ? 'Subiendo...' : 'Subir audio'}</span>
+                          <input
+                            type="file"
+                            accept="audio/*,.ogg,.opus,.m4a,.mp3,.wav,.aac,.webm"
+                            className="hidden"
+                            disabled={uploadingVoicePrompt}
+                            onChange={async (e) => {
+                              const file = e.target.files?.[0];
+                              if (!file) return;
+                              setUploadingVoicePrompt(true);
+                              try {
+                                const formData = new FormData();
+                                formData.append('audio', file);
+                                const res = await api.post(`/esp/events/${eventId}/intro-audio`, formData, {
+                                  headers: { 'Content-Type': 'multipart/form-data' },
+                                });
+                                if (res.data?.url) {
+                                  setVoicePromptUrl(res.data.url);
+                                }
+                              } catch {
+                                // fallback: ignore
+                              } finally {
+                                setUploadingVoicePrompt(false);
+                                e.target.value = '';
+                              }
+                            }}
+                          />
+                        </label>
+                        {voicePromptUrl && (
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              try {
+                                await api.delete(`/esp/events/${eventId}/intro-audio`);
+                              } catch {
+                                // ignore
+                              }
+                              setVoicePromptUrl(null);
+                            }}
+                            className="text-[11px] text-rose-400 hover:underline cursor-pointer"
+                          >
+                            Quitar
+                          </button>
+                        )}
+                      </div>
+                      {voicePromptUrl && (
+                        <audio controls src={voicePromptUrl} className="w-full h-8" />
                       )}
                     </div>
-                    {voicePromptUrl && (
-                      <audio controls src={voicePromptUrl} className="w-full h-8" />
-                    )}
+                  </div>
+
+                  {/* Fila 2: Protector de pantalla + Poner en reposo */}
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-stretch">
+                    {/* Protector de pantalla */}
+                    <div
+                      className="p-3 rounded-lg border space-y-2.5"
+                      style={{ borderColor: 'var(--border-color)', backgroundColor: 'var(--bg-app)' }}
+                    >
+                      <label className="flex items-center gap-2 text-[11px] font-bold uppercase tracking-wider cursor-pointer" style={{ color: 'var(--text-muted)' }}>
+                        <input
+                          type="checkbox"
+                          checked={screensaverEnabled}
+                          onChange={(e) => setScreensaverEnabled(e.target.checked)}
+                          className="accent-[var(--primary-accent)] rounded cursor-pointer"
+                        />
+                        <span>Protector de pantalla</span>
+                      </label>
+                      {screensaverEnabled && (
+                        <SliderPicker
+                          label="Tiempo de espera"
+                          value={screensaverTimeoutSec}
+                          min={5}
+                          max={300}
+                          step={5}
+                          unit="s"
+                          valuePrefix={renderHMSBadge(screensaverTimeoutSec)}
+                          onChange={setScreensaverTimeoutSec}
+                        />
+                      )}
+                    </div>
+
+                    {/* Poner en reposo */}
+                    <div
+                      className="p-3 rounded-lg border space-y-2.5"
+                      style={{ borderColor: 'var(--border-color)', backgroundColor: 'var(--bg-app)' }}
+                    >
+                      <label className="flex items-center gap-2 text-[11px] font-bold uppercase tracking-wider cursor-pointer" style={{ color: 'var(--text-muted)' }}>
+                        <input
+                          type="checkbox"
+                          checked={sleepEnabled}
+                          onChange={(e) => setSleepEnabled(e.target.checked)}
+                          className="accent-[var(--primary-accent)] rounded cursor-pointer"
+                        />
+                        <span>Poner en reposo</span>
+                      </label>
+                      {sleepEnabled && (
+                        <SliderPicker
+                          label="Tiempo de espera"
+                          value={sleepTimeoutSec}
+                          min={15}
+                          max={900}
+                          step={15}
+                          unit="s"
+                          valuePrefix={renderHMSBadge(sleepTimeoutSec)}
+                          onChange={setSleepTimeoutSec}
+                        />
+                      )}
+                    </div>
                   </div>
                 </div>
                 );
               })()}
             </div>
+          </div>
+        </div>
+      ) : subTab === 'install' ? (
+        <div
+          className="p-6 rounded-xl border space-y-5 max-w-3xl"
+          style={{ borderColor: 'var(--border-color)', backgroundColor: 'var(--bg-card)' }}
+        >
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h3 className="text-base font-bold" style={{ color: 'var(--text-main)' }}>
+                Instalador Web — RecordMemorie
+              </h3>
+              <p className="text-xs mt-0.5" style={{ color: 'var(--text-muted)' }}>
+                Instala el firmware directamente en cualquier ESP32-S3 desde el navegador (Web Serial API).
+              </p>
+            </div>
+            <span
+              className="px-2.5 py-1 rounded-full text-[11px] font-bold uppercase tracking-wider"
+              style={{ backgroundColor: 'rgba(255,255,255,0.08)', color: 'var(--primary-accent)' }}
+            >
+              ESP32-S3
+            </span>
+          </div>
+
+          <div
+            className="p-4 rounded-lg border flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+            style={{ borderColor: 'var(--border-color)', backgroundColor: 'var(--bg-app)' }}
+          >
+            <div className="space-y-1 text-xs" style={{ color: 'var(--text-muted)' }}>
+              <div><strong style={{ color: 'var(--text-main)' }}>Versión:</strong> 9.0.0</div>
+              <div><strong style={{ color: 'var(--text-main)' }}>Particiones:</strong> bootloader (0x0), partitions (0x8000), boot_app0 (0xE000), firmware (0x10000)</div>
+            </div>
+            <div className="shrink-0">
+              {/* @ts-expect-error custom element from esp-web-tools */}
+              <esp-web-install-button manifest="/esp-firmware/manifest.json">
+                <button
+                  slot="activate"
+                  type="button"
+                  className="px-4 py-2 rounded-lg text-xs font-bold uppercase tracking-wider text-white cursor-pointer flex items-center gap-2 shadow-md"
+                  style={{ backgroundColor: 'var(--primary-accent)' }}
+                >
+                  <Download className="w-4 h-4" />
+                  <span>Conectar e Instalar</span>
+                </button>
+                <span slot="unsupported" className="text-xs text-amber-400">
+                  Usa Google Chrome o Microsoft Edge en escritorio.
+                </span>
+                <span slot="not-allowed" className="text-xs text-rose-400">
+                  Se requiere HTTPS o localhost para acceder al puerto USB.
+                </span>
+              {/* @ts-expect-error custom element from esp-web-tools */}
+              </esp-web-install-button>
+            </div>
+          </div>
+
+          <div
+            className="p-4 rounded-lg border space-y-2 text-xs"
+            style={{ borderColor: 'var(--border-color)', backgroundColor: 'var(--bg-app)', color: 'var(--text-muted)' }}
+          >
+            <p className="font-bold uppercase tracking-wider text-[11px]" style={{ color: 'var(--text-main)' }}>
+              Instrucciones
+            </p>
+            <ol className="list-decimal list-inside space-y-1">
+              <li>Conecta tu placa <strong>ESP32-S3</strong> con un cable USB <strong>de datos</strong>.</li>
+              <li>Haz clic en <strong>Conectar e Instalar</strong> y selecciona el puerto COM de la placa.</li>
+              <li>Si no detecta la placa automáticamente, mantén presionado <strong>BOOT</strong>, pulsa <strong>RST</strong> y suelta <strong>BOOT</strong>.</li>
+              <li>Espera a que finalice la instalación sin desconectar el cable.</li>
+            </ol>
           </div>
         </div>
       ) : (

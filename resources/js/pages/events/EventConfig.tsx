@@ -24,6 +24,7 @@ import {
   X,
   QrCode,
   Sparkles,
+  Download,
 } from 'lucide-react';
 import InvitationManager from '../../components/events/InvitationManager';
 import GuestManager from '../../components/events/GuestManager';
@@ -109,7 +110,7 @@ export default function EventConfig() {
   const [error, setError] = useState('');
   const [activeTab, setActiveTab] = useState<string>(tabParam ? tabParam.toUpperCase() : 'INVITADOS');
   const [photoSubTab, setPhotoSubTab] = useState<'app_movil' | 'display' | 'moderation' | 'qr'>('app_movil');
-  const [memoriesSubTab, setMemoriesSubTab] = useState<'screens' | 'audios'>('screens');
+  const [memoriesSubTab, setMemoriesSubTab] = useState<'screens' | 'audios' | 'install'>('screens');
   const [showQrModal, setShowQrModal] = useState(false);
 
   const fetchEvent = () => {
@@ -494,6 +495,7 @@ export default function EventConfig() {
                 {[
                   { id: 'audios', label: 'Mensajes', icon: Sparkles },
                   { id: 'screens', label: 'Config', icon: Sliders },
+                  { id: 'install', label: 'Install', icon: Download },
                 ].map((sub) => {
                   const SubIcon = sub.icon;
                   const isSubActive = memoriesSubTab === sub.id;
@@ -501,7 +503,7 @@ export default function EventConfig() {
                     <button
                       key={sub.id}
                       type="button"
-                      onClick={() => setMemoriesSubTab(sub.id as 'screens' | 'audios')}
+                      onClick={() => setMemoriesSubTab(sub.id as 'screens' | 'audios' | 'install')}
                       className="h-full px-2 py-0.5 text-[9.5px] font-black uppercase tracking-wider rounded transition-all flex items-center gap-1 cursor-pointer"
                       style={{
                         backgroundColor: isSubActive ? 'var(--primary-accent)' : 'transparent',

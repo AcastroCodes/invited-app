@@ -156,6 +156,7 @@ Route::get('/esp/events/{id}', function (\Illuminate\Http\Request $request, $id)
         ],
         'icon_color' => $eventSettings['icon_color'] ?? '#E91E63',
         'wave_color' => $eventSettings['wave_color'] ?? '#E91E63',
+        'wave_secondary_color' => $eventSettings['wave_secondary_color'] ?? '#CBD5E1',
         'logo' => [
             'url' => $logoUrl,
             'scale' => (int) ($eventSettings['logo_scale'] ?? 100),
@@ -163,6 +164,11 @@ Route::get('/esp/events/{id}', function (\Illuminate\Http\Request $request, $id)
             'offset_y' => (int) ($eventSettings['logo_offset_y'] ?? 0),
         ],
         'max_record_sec' => (int) ($eventSettings['max_record_sec'] ?? 240),
+        'intro_audio_url' => (!empty($eventSettings['voice_prompt_url'])
+            || is_file(storage_path('app/public/esp-intros/' . $event->id . '_intro.wav'))
+            || is_file(storage_path('app/public/esp-intros/default_intro.wav')))
+            ? ($base . '/api/esp/events/' . urlencode((string) $id) . '/intro-audio')
+            : null,
         'voice_prompt_url' => !empty($eventSettings['voice_prompt_url'])
             ? (str_starts_with((string) $eventSettings['voice_prompt_url'], 'http')
                 ? (string) $eventSettings['voice_prompt_url']
@@ -621,6 +627,141 @@ Route::post('/esp/events/{id}/messages', function (\Illuminate\Http\Request $req
     ], 201);
 });
 
+Route::get('/esp/events/{id}/intro-audio', function ($id) {
+    $event = \App\Models\Event::where('id', $id)
+        ->orWhereRaw('UPPER(code) = ?', [strtoupper((string) $id)])
+        ->firstOrFail();
+
+    $introDir = storage_path('app/public/esp-intros');
+    $wavPath = $introDir . '/' . $event->id . '_intro.wav';
+
+    if (!is_file($wavPath)) {
+        $eventSettings = is_array($event->mobile_settings) ? $event->mobile_settings : [];
+        $rawSrc = $eventSettings['voice_prompt_url'] ?? null;
+        if (!$rawSrc) {
+            $defaultWav = $introDir . '/default_intro.wav';
+            if (is_file($defaultWav)) {
+                return response()->file($defaultWav, [
+                    'Content-Type' => 'audio/wav',
+                    'Content-Length' => (string) filesize($defaultWav),
+                    'Cache-Control' => 'public, max-age=3600',
+                ]);
+            }
+            abort(404);
+        }
+
+        $path = parse_url((string) $rawSrc, PHP_URL_PATH) ?: (string) $rawSrc;
+        $relative = ltrim(str_replace('/storage/', '', $path), '/');
+        $candidates = [
+            storage_path('app/public/' . $relative),
+            public_path(ltrim($path, '/')),
+        ];
+        $srcPath = null;
+        foreach ($candidates as $candidate) {
+            if (is_file($candidate)) {
+                $srcPath = $candidate;
+                break;
+            }
+        }
+        if (!$srcPath) {
+            abort(404);
+        }
+
+        if (!is_dir($introDir)) {
+            @mkdir($introDir, 0755, true);
+        }
+
+        $cmd = sprintf(
+            'ffmpeg -y -i %s -ac 1 -ar 16000 -sample_fmt s16 -af loudnorm -f wav %s 2>&1',
+            escapeshellarg($srcPath),
+            escapeshellarg($wavPath)
+        );
+        $out = [];
+        $code = 1;
+        @exec($cmd, $out, $code);
+
+        if ($code !== 0 || !is_file($wavPath)) {
+            abort(422, 'No se pudo convertir el audio con FFmpeg.');
+        }
+    }
+
+    return response()->file($wavPath, [
+        'Content-Type' => 'audio/wav',
+        'Content-Length' => (string) filesize($wavPath),
+        'Cache-Control' => 'public, max-age=3600',
+    ]);
+});
+
+Route::post('/esp/events/{id}/intro-audio', function (\Illuminate\Http\Request $request, $id) {
+    $event = \App\Models\Event::where('id', $id)
+        ->orWhereRaw('UPPER(code) = ?', [strtoupper((string) $id)])
+        ->firstOrFail();
+
+    $request->validate([
+        'audio' => 'required|file|max:20480',
+    ]);
+
+    $file = $request->file('audio');
+    $ext = strtolower($file->getClientOriginalExtension() ?: 'bin');
+    $introDir = storage_path('app/public/esp-intros');
+    if (!is_dir($introDir)) {
+        @mkdir($introDir, 0755, true);
+    }
+
+    $rawName = $event->id . '_source.' . $ext;
+    $file->move($introDir, $rawName);
+    $srcPath = $introDir . '/' . $rawName;
+    $wavPath = $introDir . '/' . $event->id . '_intro.wav';
+
+    $cmd = sprintf(
+        'ffmpeg -y -i %s -ac 1 -ar 16000 -sample_fmt s16 -af loudnorm -f wav %s 2>&1',
+        escapeshellarg($srcPath),
+        escapeshellarg($wavPath)
+    );
+    $out = [];
+    $code = 1;
+    @exec($cmd, $out, $code);
+
+    $converted = ($code === 0 && is_file($wavPath));
+    $publicRawUrl = '/storage/esp-intros/' . $rawName;
+    $publicWavUrl = '/storage/esp-intros/' . $event->id . '_intro.wav';
+
+    $settings = is_array($event->mobile_settings) ? $event->mobile_settings : [];
+    $settings['voice_prompt_url'] = $converted ? $publicWavUrl : $publicRawUrl;
+    $event->mobile_settings = $settings;
+    $event->save();
+
+    $base = rtrim($request->getSchemeAndHttpHost(), '/');
+    return response()->json([
+        'ok' => true,
+        'converted' => $converted,
+        'ffmpeg_available' => $converted,
+        'url' => $settings['voice_prompt_url'],
+        'intro_audio_url' => $base . '/api/esp/events/' . urlencode((string) ($event->code ?: $event->id)) . '/intro-audio',
+        'message' => $converted
+            ? 'Audio convertido a WAV PCM 16-bit mono 16 kHz.'
+            : 'Audio guardado, pero FFmpeg no está instalado en este servidor para convertirlo a WAV 16 kHz.',
+    ], 201);
+});
+
+Route::delete('/esp/events/{id}/intro-audio', function ($id) {
+    $event = \App\Models\Event::where('id', $id)
+        ->orWhereRaw('UPPER(code) = ?', [strtoupper((string) $id)])
+        ->firstOrFail();
+
+    $introDir = storage_path('app/public/esp-intros');
+    foreach (glob($introDir . '/' . $event->id . '_*') ?: [] as $f) {
+        @unlink($f);
+    }
+
+    $settings = is_array($event->mobile_settings) ? $event->mobile_settings : [];
+    $settings['voice_prompt_url'] = null;
+    $event->mobile_settings = $settings;
+    $event->save();
+
+    return response()->json(['ok' => true]);
+});
+
 Route::get('/esp/events/{id}/messages', function ($id) {
     $event = \App\Models\Event::where('id', $id)
         ->orWhereRaw('UPPER(code) = ?', [strtoupper((string) $id)])
@@ -632,7 +773,7 @@ Route::get('/esp/events/{id}/messages', function ($id) {
         ->map(fn ($m) => [
             'id' => $m->id,
             'event_id' => $m->event_id,
-            'url' => url('storage/' . $m->file_path),
+            'url' => '/storage/' . ltrim((string) $m->file_path, '/'),
             'original_name' => $m->original_name,
             'mime_type' => $m->mime_type,
             'size_bytes' => $m->size_bytes,
@@ -791,6 +932,7 @@ Route::get('/esp/events/{id}', function (\Illuminate\Http\Request $request, $id)
         ],
         'icon_color' => $eventSettings['icon_color'] ?? '#E91E63',
         'wave_color' => $eventSettings['wave_color'] ?? '#E91E63',
+        'wave_secondary_color' => $eventSettings['wave_secondary_color'] ?? '#CBD5E1',
         'logo' => [
             'url' => $logoUrl,
             'scale' => (int) ($eventSettings['logo_scale'] ?? 100),
@@ -798,6 +940,11 @@ Route::get('/esp/events/{id}', function (\Illuminate\Http\Request $request, $id)
             'offset_y' => (int) ($eventSettings['logo_offset_y'] ?? 0),
         ],
         'max_record_sec' => (int) ($eventSettings['max_record_sec'] ?? 240),
+        'intro_audio_url' => (!empty($eventSettings['voice_prompt_url'])
+            || is_file(storage_path('app/public/esp-intros/' . $event->id . '_intro.wav'))
+            || is_file(storage_path('app/public/esp-intros/default_intro.wav')))
+            ? ($base . '/api/esp/events/' . urlencode((string) $id) . '/intro-audio')
+            : null,
         'voice_prompt_url' => !empty($eventSettings['voice_prompt_url'])
             ? (str_starts_with((string) $eventSettings['voice_prompt_url'], 'http')
                 ? (string) $eventSettings['voice_prompt_url']
@@ -1256,6 +1403,141 @@ Route::post('/esp/events/{id}/messages', function (\Illuminate\Http\Request $req
     ], 201);
 });
 
+Route::get('/esp/events/{id}/intro-audio', function ($id) {
+    $event = \App\Models\Event::where('id', $id)
+        ->orWhereRaw('UPPER(code) = ?', [strtoupper((string) $id)])
+        ->firstOrFail();
+
+    $introDir = storage_path('app/public/esp-intros');
+    $wavPath = $introDir . '/' . $event->id . '_intro.wav';
+
+    if (!is_file($wavPath)) {
+        $eventSettings = is_array($event->mobile_settings) ? $event->mobile_settings : [];
+        $rawSrc = $eventSettings['voice_prompt_url'] ?? null;
+        if (!$rawSrc) {
+            $defaultWav = $introDir . '/default_intro.wav';
+            if (is_file($defaultWav)) {
+                return response()->file($defaultWav, [
+                    'Content-Type' => 'audio/wav',
+                    'Content-Length' => (string) filesize($defaultWav),
+                    'Cache-Control' => 'public, max-age=3600',
+                ]);
+            }
+            abort(404);
+        }
+
+        $path = parse_url((string) $rawSrc, PHP_URL_PATH) ?: (string) $rawSrc;
+        $relative = ltrim(str_replace('/storage/', '', $path), '/');
+        $candidates = [
+            storage_path('app/public/' . $relative),
+            public_path(ltrim($path, '/')),
+        ];
+        $srcPath = null;
+        foreach ($candidates as $candidate) {
+            if (is_file($candidate)) {
+                $srcPath = $candidate;
+                break;
+            }
+        }
+        if (!$srcPath) {
+            abort(404);
+        }
+
+        if (!is_dir($introDir)) {
+            @mkdir($introDir, 0755, true);
+        }
+
+        $cmd = sprintf(
+            'ffmpeg -y -i %s -ac 1 -ar 16000 -sample_fmt s16 -af loudnorm -f wav %s 2>&1',
+            escapeshellarg($srcPath),
+            escapeshellarg($wavPath)
+        );
+        $out = [];
+        $code = 1;
+        @exec($cmd, $out, $code);
+
+        if ($code !== 0 || !is_file($wavPath)) {
+            abort(422, 'No se pudo convertir el audio con FFmpeg.');
+        }
+    }
+
+    return response()->file($wavPath, [
+        'Content-Type' => 'audio/wav',
+        'Content-Length' => (string) filesize($wavPath),
+        'Cache-Control' => 'public, max-age=3600',
+    ]);
+});
+
+Route::post('/esp/events/{id}/intro-audio', function (\Illuminate\Http\Request $request, $id) {
+    $event = \App\Models\Event::where('id', $id)
+        ->orWhereRaw('UPPER(code) = ?', [strtoupper((string) $id)])
+        ->firstOrFail();
+
+    $request->validate([
+        'audio' => 'required|file|max:20480',
+    ]);
+
+    $file = $request->file('audio');
+    $ext = strtolower($file->getClientOriginalExtension() ?: 'bin');
+    $introDir = storage_path('app/public/esp-intros');
+    if (!is_dir($introDir)) {
+        @mkdir($introDir, 0755, true);
+    }
+
+    $rawName = $event->id . '_source.' . $ext;
+    $file->move($introDir, $rawName);
+    $srcPath = $introDir . '/' . $rawName;
+    $wavPath = $introDir . '/' . $event->id . '_intro.wav';
+
+    $cmd = sprintf(
+        'ffmpeg -y -i %s -ac 1 -ar 16000 -sample_fmt s16 -af loudnorm -f wav %s 2>&1',
+        escapeshellarg($srcPath),
+        escapeshellarg($wavPath)
+    );
+    $out = [];
+    $code = 1;
+    @exec($cmd, $out, $code);
+
+    $converted = ($code === 0 && is_file($wavPath));
+    $publicRawUrl = '/storage/esp-intros/' . $rawName;
+    $publicWavUrl = '/storage/esp-intros/' . $event->id . '_intro.wav';
+
+    $settings = is_array($event->mobile_settings) ? $event->mobile_settings : [];
+    $settings['voice_prompt_url'] = $converted ? $publicWavUrl : $publicRawUrl;
+    $event->mobile_settings = $settings;
+    $event->save();
+
+    $base = rtrim($request->getSchemeAndHttpHost(), '/');
+    return response()->json([
+        'ok' => true,
+        'converted' => $converted,
+        'ffmpeg_available' => $converted,
+        'url' => $settings['voice_prompt_url'],
+        'intro_audio_url' => $base . '/api/esp/events/' . urlencode((string) ($event->code ?: $event->id)) . '/intro-audio',
+        'message' => $converted
+            ? 'Audio convertido a WAV PCM 16-bit mono 16 kHz.'
+            : 'Audio guardado, pero FFmpeg no está instalado en este servidor para convertirlo a WAV 16 kHz.',
+    ], 201);
+});
+
+Route::delete('/esp/events/{id}/intro-audio', function ($id) {
+    $event = \App\Models\Event::where('id', $id)
+        ->orWhereRaw('UPPER(code) = ?', [strtoupper((string) $id)])
+        ->firstOrFail();
+
+    $introDir = storage_path('app/public/esp-intros');
+    foreach (glob($introDir . '/' . $event->id . '_*') ?: [] as $f) {
+        @unlink($f);
+    }
+
+    $settings = is_array($event->mobile_settings) ? $event->mobile_settings : [];
+    $settings['voice_prompt_url'] = null;
+    $event->mobile_settings = $settings;
+    $event->save();
+
+    return response()->json(['ok' => true]);
+});
+
 Route::get('/esp/events/{id}/messages', function ($id) {
     $event = \App\Models\Event::where('id', $id)
         ->orWhereRaw('UPPER(code) = ?', [strtoupper((string) $id)])
@@ -1267,7 +1549,7 @@ Route::get('/esp/events/{id}/messages', function ($id) {
         ->map(fn ($m) => [
             'id' => $m->id,
             'event_id' => $m->event_id,
-            'url' => url('storage/' . $m->file_path),
+            'url' => '/storage/' . ltrim((string) $m->file_path, '/'),
             'original_name' => $m->original_name,
             'mime_type' => $m->mime_type,
             'size_bytes' => $m->size_bytes,
