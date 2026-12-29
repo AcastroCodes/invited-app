@@ -784,6 +784,51 @@ Route::get('/esp/events/{id}/messages', function ($id) {
     return response()->json(['data' => $messages]);
 });
 
+Route::get('/esp/events/{id}/messages/{messageId}/download', function ($id, $messageId) {
+    $event = \App\Models\Event::where('id', $id)
+        ->orWhereRaw('UPPER(code) = ?', [strtoupper((string) $id)])
+        ->firstOrFail();
+
+    $memory = \App\Models\EventMemory::where('event_id', $event->id)
+        ->where('id', $messageId)
+        ->firstOrFail();
+
+    $fullPath = storage_path('app/public/' . ltrim((string) $memory->file_path, '/'));
+    if (!is_file($fullPath)) {
+        abort(404);
+    }
+
+    $ext = strtolower(pathinfo($fullPath, PATHINFO_EXTENSION));
+    $baseName = pathinfo((string) ($memory->original_name ?: basename($fullPath)), PATHINFO_FILENAME);
+
+    if ($ext !== 'mp3') {
+        $mp3Path = dirname($fullPath) . '/' . $baseName . '_' . $memory->id . '.mp3';
+        if (!is_file($mp3Path)) {
+            $cmd = sprintf(
+                'ffmpeg -y -i %s -codec:a libmp3lame -qscale:a 2 %s 2>&1',
+                escapeshellarg($fullPath),
+                escapeshellarg($mp3Path)
+            );
+            $out = [];
+            $code = 1;
+            @exec($cmd, $out, $code);
+        }
+
+        if (is_file($mp3Path) && filesize($mp3Path) > 0) {
+            return response()->download($mp3Path, $baseName . '.mp3', [
+                'Content-Type' => 'audio/mpeg',
+                'Cache-Control' => 'no-store',
+            ]);
+        }
+    }
+
+    $downloadName = $memory->original_name ?: basename($fullPath);
+    return response()->download($fullPath, $downloadName, [
+        'Content-Type' => $memory->mime_type ?: 'audio/wav',
+        'Cache-Control' => 'no-store',
+    ]);
+});
+
 Route::delete('/esp/events/{id}/messages/{messageId}', function ($id, $messageId) {
     $event = \App\Models\Event::where('id', $id)
         ->orWhereRaw('UPPER(code) = ?', [strtoupper((string) $id)])
@@ -1558,6 +1603,51 @@ Route::get('/esp/events/{id}/messages', function ($id) {
         ]);
 
     return response()->json(['data' => $messages]);
+});
+
+Route::get('/esp/events/{id}/messages/{messageId}/download', function ($id, $messageId) {
+    $event = \App\Models\Event::where('id', $id)
+        ->orWhereRaw('UPPER(code) = ?', [strtoupper((string) $id)])
+        ->firstOrFail();
+
+    $memory = \App\Models\EventMemory::where('event_id', $event->id)
+        ->where('id', $messageId)
+        ->firstOrFail();
+
+    $fullPath = storage_path('app/public/' . ltrim((string) $memory->file_path, '/'));
+    if (!is_file($fullPath)) {
+        abort(404);
+    }
+
+    $ext = strtolower(pathinfo($fullPath, PATHINFO_EXTENSION));
+    $baseName = pathinfo((string) ($memory->original_name ?: basename($fullPath)), PATHINFO_FILENAME);
+
+    if ($ext !== 'mp3') {
+        $mp3Path = dirname($fullPath) . '/' . $baseName . '_' . $memory->id . '.mp3';
+        if (!is_file($mp3Path)) {
+            $cmd = sprintf(
+                'ffmpeg -y -i %s -codec:a libmp3lame -qscale:a 2 %s 2>&1',
+                escapeshellarg($fullPath),
+                escapeshellarg($mp3Path)
+            );
+            $out = [];
+            $code = 1;
+            @exec($cmd, $out, $code);
+        }
+
+        if (is_file($mp3Path) && filesize($mp3Path) > 0) {
+            return response()->download($mp3Path, $baseName . '.mp3', [
+                'Content-Type' => 'audio/mpeg',
+                'Cache-Control' => 'no-store',
+            ]);
+        }
+    }
+
+    $downloadName = $memory->original_name ?: basename($fullPath);
+    return response()->download($fullPath, $downloadName, [
+        'Content-Type' => $memory->mime_type ?: 'audio/wav',
+        'Cache-Control' => 'no-store',
+    ]);
 });
 
 Route::delete('/esp/events/{id}/messages/{messageId}', function ($id, $messageId) {

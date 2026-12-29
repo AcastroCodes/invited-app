@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import gsap from 'gsap';
 import {
   Check,
   Play,
@@ -86,6 +87,7 @@ export interface CardKeyframe {
   rotation?: number;
   opacity?: number;
   scale?: number;
+  easing?: 'linear' | 'easeIn' | 'easeOut' | 'easeInOut';
 }
 
 export interface CardLayer {
@@ -108,6 +110,16 @@ export interface CardLayer {
   pivotX?: number;
   pivotY?: number;
   rotation?: number;
+  opacity?: number;
+  blur?: number;
+  backdropBlur?: number;
+  brightness?: number;
+  contrast?: number;
+  saturate?: number;
+  blendMode?: 'normal' | 'multiply' | 'screen' | 'overlay' | 'soft-light';
+  shadowColor?: string;
+  shadowBlur?: number;
+  propKeyframes?: Record<string, Array<{ timePct: number; value: number }>>;
   keyframes?: CardKeyframe[];
   actions?: CardAction[];
   elements: CardElement[];
@@ -275,17 +287,67 @@ export function CardBuilderModal({
   const [isOpenAnim, setIsOpenAnim] = useState(false);
   const [timelinePct, setTimelinePct] = useState<number>(0);
   const [isPlayingTimeline, setIsPlayingTimeline] = useState(false);
+  const [timelineLoop, setTimelineLoop] = useState<boolean>(false);
+  const [timelineSpeed, setTimelineSpeed] = useState<number>(1);
+  const [expandedTimelineLayers, setExpandedTimelineLayers] = useState<Record<string, boolean>>({});
+  const [kfContextMenu, setKfContextMenu] = useState<{
+    x: number;
+    y: number;
+    layerId: string;
+    timePct: number;
+  } | null>(null);
+  const [timelinePhase, setTimelinePhase] = useState<'idle' | 'open' | 'close'>('open');
+  const [phaseDurations, setPhaseDurations] = useState<{ idle: number; open: number; close: number }>({
+    idle: 3,
+    open: 2,
+    close: 2,
+  });
+  const gsapTlRef = useRef<gsap.core.Timeline | null>(null);
+  const [layersWidth, setLayersWidth] = useState<number>(270);
+  const [propsWidth, setPropsWidth] = useState<number>(320);
+  const [timelineHeight, setTimelineHeight] = useState<number>(210);
+  const [previewZoom, setPreviewZoom] = useState<number>(1);
+
+  const startPanelResize = (
+    e: React.MouseEvent,
+    axis: 'x' | 'y',
+    initialSize: number,
+    min: number,
+    max: number,
+    direction: 1 | -1,
+    onUpdate: (next: number) => void,
+  ) => {
+    e.preventDefault();
+    const startPos = axis === 'x' ? e.clientX : e.clientY;
+    const onMove = (ev: MouseEvent) => {
+      const currentPos = axis === 'x' ? ev.clientX : ev.clientY;
+      const delta = (currentPos - startPos) * direction;
+      onUpdate(Math.max(min, Math.min(max, Math.round(initialSize + delta))));
+    };
+    const onUp = () => {
+      window.removeEventListener('mousemove', onMove);
+      window.removeEventListener('mouseup', onUp);
+      document.body.style.cursor = '';
+      document.body.style.userSelect = '';
+    };
+    document.body.style.cursor = axis === 'x' ? 'col-resize' : 'row-resize';
+    document.body.style.userSelect = 'none';
+    window.addEventListener('mousemove', onMove);
+    window.addEventListener('mouseup', onUp);
+  };
   const [uploadingMedia, setUploadingMedia] = useState(false);
   const [openAcc, setOpenAcc] = useState<{
     size: boolean;
     pivot: boolean;
     crop: boolean;
     props: boolean;
+    effects: boolean;
   }>({
     size: true,
     pivot: false,
     crop: false,
     props: true,
+    effects: false,
   });
   const [invitationAnim, setInvitationAnim] = useState<
     'none' | 'fade-in' | 'scale-in' | 'slide-up'
@@ -363,9 +425,12 @@ export function CardBuilderModal({
     const el = previewWrapperRef.current;
     if (!el) return;
     const updateSize = () => {
-      const h = el.clientHeight;
-      if (h > 0) {
-        setPreviewSize({ w: Math.round((h * 9) / 16), h });
+      const availH = el.clientHeight - 28;
+      const availW = el.clientWidth - 28;
+      if (availH > 0 && availW > 0) {
+        const hByWidth = Math.round((availW * 16) / 9);
+        const finalH = Math.max(120, Math.min(availH, hByWidth));
+        setPreviewSize({ w: Math.round((finalH * 9) / 16), h: finalH });
       }
     };
     updateSize();
@@ -402,7 +467,8 @@ export function CardBuilderModal({
   };
 
   const totalTimelineMs = Math.max(
-    2000,
+    500,
+    Math.round((phaseDurations[timelinePhase] || 2) * 1000),
     ...layers.flatMap((l) => (l.actions || []).map((a) => a.startMs + a.durationMs)),
   );
 
@@ -472,26 +538,158 @@ export function CardBuilderModal({
     return null;
   };
 
+  const getPropValueAtPct = (
+    layer: CardLayer,
+    prop: string,
+    fallback: number,
+    pct: number,
+  ): number => {
+    const list = layer.propKeyframes?.[prop];
+    if (!list || list.length === 0) return fallback;
+    const sorted = [...list].sort((a, b) => a.timePct - b.timePct);
+    if (pct <= sorted[0].timePct) return sorted[0].value;
+    if (pct >= sorted[sorted.length - 1].timePct) return sorted[sorted.length - 1].value;
+    for (let i = 0; i < sorted.length - 1; i++) {
+      const a = sorted[i];
+      const b = sorted[i + 1];
+      if (pct >= a.timePct && pct <= b.timePct) {
+        const span = Math.max(0.0001, b.timePct - a.timePct);
+        const t = (pct - a.timePct) / span;
+        return a.value + (b.value - a.value) * t;
+      }
+    }
+    return fallback;
+  };
+
+  const startKfDrag = (
+    e: React.MouseEvent,
+    layerId: string,
+    trackEl: HTMLElement | null,
+    origPct: number,
+    prop?: string,
+  ) => {
+    if (e.button !== 0 || !trackEl) return;
+    e.preventDefault();
+    e.stopPropagation();
+    setSelectedLayerId(layerId);
+    setSelectedElementId(null);
+    setIsPlayingTimeline(false);
+
+    const rect = trackEl.getBoundingClientRect();
+    let currentPct = origPct;
+
+    const onMove = (ev: MouseEvent) => {
+      const pct = Math.max(0, Math.min(100, Math.round(((ev.clientX - rect.left) / Math.max(1, rect.width)) * 100)));
+      if (pct === currentPct) return;
+      const prevPct = currentPct;
+      currentPct = pct;
+      setTimelinePct(pct);
+
+      setLayers((prev) =>
+        prev.map((l) => {
+          if (l.id !== layerId) return l;
+          if (prop) {
+            const list = l.propKeyframes?.[prop] || [];
+            const nextList = list
+              .map((k) => (k.timePct === prevPct ? { ...k, timePct: pct } : k))
+              .sort((a, b) => a.timePct - b.timePct);
+            return {
+              ...l,
+              propKeyframes: {
+                ...(l.propKeyframes || {}),
+                [prop]: nextList,
+              },
+            };
+          } else {
+            const list = l.keyframes || [];
+            const nextList = list
+              .map((k) => (k.timePct === prevPct ? { ...k, timePct: pct } : k))
+              .sort((a, b) => a.timePct - b.timePct);
+            return { ...l, keyframes: nextList };
+          }
+        }),
+      );
+    };
+
+    const onUp = () => {
+      window.removeEventListener('mousemove', onMove);
+      window.removeEventListener('mouseup', onUp);
+      document.body.style.cursor = '';
+      document.body.style.userSelect = '';
+    };
+    document.body.style.cursor = 'ew-resize';
+    document.body.style.userSelect = 'none';
+    window.addEventListener('mousemove', onMove);
+    window.addEventListener('mouseup', onUp);
+  };
+
   const activeLayer = layers.find((l) => l.id === selectedLayerId) || layers[0];
 
   useEffect(() => {
+    if (gsapTlRef.current) {
+      gsapTlRef.current.kill();
+      gsapTlRef.current = null;
+    }
     if (!isPlayingTimeline) return;
-    const duration = activeLayer?.durationMs || 1500;
-    const start = performance.now();
-    let rafId = 0;
-    const tick = (now: number) => {
-      const elapsed = now - start;
-      const pct = Math.min(100, Math.round((elapsed / duration) * 100));
-      setTimelinePct(pct);
-      if (pct < 100) {
-        rafId = requestAnimationFrame(tick);
-      } else {
+
+    const totalSec = Math.max(0.2, (totalTimelineMs || activeLayer?.durationMs || 1500) / 1000);
+    const startPct = timelinePct >= 100 ? 0 : timelinePct;
+    const proxy = { pct: startPct };
+
+    const tl = gsap.timeline({
+      repeat: timelineLoop ? -1 : 0,
+      onUpdate: () => {
+        setTimelinePct(Math.round(proxy.pct));
+      },
+      onComplete: () => {
+        setTimelinePct(100);
         setIsPlayingTimeline(false);
+      },
+    });
+
+    tl.to(proxy, {
+      pct: 100,
+      duration: totalSec * ((100 - startPct) / 100),
+      ease: 'none',
+    });
+
+    if (timelineLoop) {
+      tl.set(proxy, { pct: 0 });
+    }
+
+    tl.timeScale(timelineSpeed);
+    gsapTlRef.current = tl;
+
+    return () => {
+      tl.kill();
+      gsapTlRef.current = null;
+    };
+  }, [isPlayingTimeline, totalTimelineMs, timelineLoop, timelineSpeed]);
+
+  useEffect(() => {
+    if (gsapTlRef.current) {
+      gsapTlRef.current.timeScale(timelineSpeed);
+    }
+  }, [timelineSpeed]);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      const tag = (e.target as HTMLElement | null)?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+      if (e.code === 'Space') {
+        e.preventDefault();
+        setIsOpenAnim(false);
+        setIsPlayingTimeline((prev) => {
+          if (!prev && timelinePct >= 100) {
+            setTimelinePct(0);
+          }
+          return !prev;
+        });
       }
     };
-    rafId = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(rafId);
-  }, [isPlayingTimeline, activeLayer?.durationMs]);
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [timelinePct]);
   const activeElement =
     selectedElementId && activeLayer
       ? activeLayer.elements.find((e) => e.id === selectedElementId) || null
@@ -508,7 +706,26 @@ export function CardBuilderModal({
           !patch.keyframes &&
           l.keyframes &&
           l.keyframes.length > 0 &&
-          (patch.x !== undefined || patch.y !== undefined || patch.rotation !== undefined)
+          (patch.x !== undefined ||
+            patch.y !== undefined ||
+            patch.rotation !== undefined ||
+            patch.width !== undefined ||
+            patch.heightPct !== undefined ||
+            patch.cropTop !== undefined ||
+            patch.cropRight !== undefined ||
+            patch.cropBottom !== undefined ||
+            patch.cropLeft !== undefined ||
+            patch.cropRadius !== undefined ||
+            patch.color !== undefined ||
+            patch.opacity !== undefined ||
+            patch.blur !== undefined ||
+            patch.backdropBlur !== undefined ||
+            patch.brightness !== undefined ||
+            patch.contrast !== undefined ||
+            patch.saturate !== undefined ||
+            patch.shadowBlur !== undefined ||
+            patch.shadowColor !== undefined ||
+            patch.blendMode !== undefined)
         ) {
           const filtered = l.keyframes.filter((k) => k.timePct !== timelinePct);
           const currentInterp = getInterpolatedLayerState(l, timelinePct);
@@ -517,11 +734,11 @@ export function CardBuilderModal({
             x: patch.x ?? currentInterp?.x ?? l.x,
             y: patch.y ?? currentInterp?.y ?? l.y,
             rotation: patch.rotation ?? currentInterp?.rotation ?? l.rotation ?? 0,
-            opacity: 1,
-            scale: 1,
+            opacity: patch.opacity !== undefined ? patch.opacity / 100 : (currentInterp?.opacity ?? 1),
+            scale: currentInterp?.scale ?? 1,
           };
           return {
-            ...l,
+            ...next,
             keyframes: [...filtered, nextKf].sort((a, b) => a.timePct - b.timePct),
           };
         }
@@ -808,338 +1025,16 @@ export function CardBuilderModal({
           )}
         </div>
 
-        <div className="flex flex-col lg:flex-row gap-5 items-stretch flex-1 min-h-0 w-full overflow-hidden">
-          {/* Columna 2 (Izquierda completa): Preview 9:16 */}
+        <div className="flex flex-col lg:flex-row gap-0 items-stretch flex-1 min-h-0 w-full overflow-hidden">
+          {/* Izquierda: Capas */}
           <div
-            className={
-              embedded
-                ? 'flex flex-col items-center justify-center gap-2 shrink-0 h-full md:w-auto'
-                : 'p-3 flex flex-col items-center justify-center gap-2 rounded-xl border shrink-0 h-full md:w-auto'
-            }
-            style={
-              embedded
-                ? undefined
-                : { borderColor: 'var(--border-color)', backgroundColor: 'var(--bg-card)' }
-            }
+            className="w-full lg:shrink-0 flex flex-col min-h-0 overflow-hidden rounded-xl border"
+            style={{
+              width: typeof window !== 'undefined' && window.innerWidth >= 1024 ? `${layersWidth}px` : undefined,
+              borderColor: 'var(--border-color)',
+              backgroundColor: 'var(--bg-card)',
+            }}
           >
-            <div
-              ref={previewWrapperRef}
-              className="flex-1 min-h-0 w-full flex items-center justify-center"
-            >
-            <div
-              className="rounded-[22px] p-1.5 border-[4px] shadow-2xl relative flex flex-col justify-center shrink-0 overflow-hidden"
-              style={{
-                backgroundColor: '#000000',
-                borderColor: '#1f2937',
-                width: `${previewSize.w}px`,
-                height: `${previewSize.h}px`,
-              }}
-            >
-              {/* Isla Dinámica / Notch del teléfono */}
-              <div className="absolute top-2.5 left-1/2 -translate-x-1/2 w-16 h-3.5 bg-black rounded-full z-40 pointer-events-none border border-white/10" />
-            <div
-              ref={previewRef}
-              onPointerMove={(e) => {
-                const drag = dragStateRef.current;
-                const box = previewRef.current?.getBoundingClientRect();
-                if (!drag || !box) return;
-                const dxPct = ((e.clientX - drag.startX) / box.width) * 100;
-                const dyPct = ((e.clientY - drag.startY) / box.height) * 100;
-                const nx = Math.max(0, Math.min(100, Math.round(drag.origX + dxPct)));
-                const ny = Math.max(0, Math.min(100, Math.round(drag.origY + dyPct)));
-                if (drag.type === 'element' && drag.elementId) {
-                  updateElement(drag.layerId, drag.elementId, { x: nx, y: ny });
-                } else if (drag.type === 'layer') {
-                  updateLayer(drag.layerId, { x: nx, y: ny });
-                }
-              }}
-              onPointerUp={() => {
-                dragStateRef.current = null;
-              }}
-              onPointerLeave={() => {
-                dragStateRef.current = null;
-              }}
-              className="w-full h-full rounded-[18px] relative overflow-hidden select-none"
-              style={{
-                backgroundColor: initialTheme.backgroundColor,
-              }}
-            >
-              {/* Capa de fondo: Primera escena del diseñador de la invitación (renderizado exacto) */}
-              {firstScene && (
-                <div
-                  className="absolute inset-0 pointer-events-none overflow-hidden"
-                  style={{
-                    zIndex: 0,
-                    ...resolveBackgroundStyles(initialTheme),
-                    transition: `transform ${invitationDurationMs}ms cubic-bezier(0.22, 1, 0.36, 1), opacity ${invitationDurationMs}ms ease`,
-                    opacity: !isOpenAnim && invitationAnim === 'fade-in' ? 0.35 : 1,
-                    transform:
-                      !isOpenAnim && invitationAnim === 'scale-in'
-                        ? 'scale(0.92)'
-                        : !isOpenAnim && invitationAnim === 'slide-up'
-                          ? 'translateY(16px)'
-                          : 'none',
-                  }}
-                >
-                  {initialTheme.backgroundVideoEnabled !== false && initialTheme.backgroundVideo && (
-                    <BackgroundVideoLayer
-                      src={initialTheme.backgroundVideo}
-                      poster={initialTheme.backgroundVideoPoster}
-                      opacity={(initialTheme.backgroundVideoOpacity ?? 100) / 100}
-                      blurPx={initialTheme.backgroundVideoBlur ?? 0}
-                      speed={initialTheme.backgroundVideoSpeed ?? 1}
-                      loop={initialTheme.backgroundVideoLoop ?? true}
-                    />
-                  )}
-                  <div
-                    className="absolute inset-0 pointer-events-none"
-                    style={getTextureOverlayStyle(initialTheme.texture)}
-                  />
-                  <ParticleCanvas
-                    preset={initialTheme.particles || 'none'}
-                    density={initialTheme.particleDensity ?? 35}
-                    speed={initialTheme.particleSpeed ?? 1}
-                    color={initialTheme.particleColor || initialTheme.accentColor || '#d9c078'}
-                    secondaryColor={initialTheme.particleSecondaryColor}
-                    sizeMultiplier={initialTheme.particleSize ?? 1}
-                    opacityPercent={initialTheme.particleOpacity ?? 75}
-                    direction={initialTheme.particleDirection}
-                    layer={initialTheme.particleLayer}
-                    interactive={false}
-                  />
-                  <div className="relative w-full h-full">
-                    {(firstScene.elements || []).map((el) => (
-                      <SceneElementView
-                        key={el.id}
-                        element={el}
-                        theme={initialTheme}
-                        selected={false}
-                        interactive={false}
-                      />
-                    ))}
-                  </div>
-                </div>
-              )}
-              {layers
-                .map((layer, idx) => ({ layer, zIndex: idx + 1 }))
-                .filter(({ layer }) => layer.visible !== false)
-                .map(({ layer, zIndex }) => {
-                const isLayerSelected = layer.id === activeLayer?.id && !activeElement;
-                const currentMs = ((isOpenAnim ? 100 : timelinePct) / 100) * totalTimelineMs;
-                const jitterState = getJitterLayerState(layer, currentMs);
-                const kfState =
-                  jitterState ||
-                  getInterpolatedLayerState(layer, isOpenAnim ? 100 : timelinePct);
-                const opacity =
-                  kfState?.opacity !== undefined
-                    ? kfState.opacity
-                    : isOpenAnim && layer.anim === 'fade'
-                      ? 0.15
-                      : 1;
-                const layerX = kfState ? kfState.x : layer.x;
-                const layerY = kfState ? kfState.y : layer.y;
-                const layerRot = kfState ? kfState.rotation : layer.rotation;
-                const layerScale = kfState?.scale ?? 1;
-                const px = layer.pivotX ?? 50;
-                const py = layer.pivotY ?? 50;
-                const layerTransform = kfState
-                  ? `translate(-${px}%, -${py}%) rotate(${layerRot || 0}deg) scale(${layerScale})`
-                  : getLayerTransform(layer);
-                return (
-                  <div
-                    key={layer.id}
-                    onPointerDown={(e) => {
-                      e.stopPropagation();
-                      setSelectedLayerId(layer.id);
-                      setSelectedElementId(null);
-                      dragStateRef.current = {
-                        type: 'layer',
-                        layerId: layer.id,
-                        startX: e.clientX,
-                        startY: e.clientY,
-                        origX: layerX,
-                        origY: layerY,
-                      };
-                    }}
-                    style={{
-                      position: 'absolute',
-                      left: `${layer.x}%`,
-                      top: `${layer.y}%`,
-                      width: `${layer.width}%`,
-                      height: layer.heightPct ? `${layer.heightPct}%` : undefined,
-                      transformOrigin: `${layer.pivotX ?? 50}% ${layer.pivotY ?? 50}%`,
-                      transform: getLayerTransform(layer),
-                      transition: dragStateRef.current
-                        ? 'none'
-                        : `transform ${layer.durationMs}ms cubic-bezier(0.22, 1, 0.36, 1), opacity ${layer.durationMs}ms ease`,
-                      opacity,
-                      overflow: 'hidden',
-                      cursor: 'move',
-                      zIndex,
-                      backgroundColor:
-                        layer.kind === 'flap' || layer.kind === 'container'
-                          ? layer.color
-                          : undefined,
-                      border:
-                        layer.kind === 'frame'
-                          ? `1px solid ${layer.color}`
-                          : isLayerSelected && highlightId === layer.id
-                            ? '1.5px dashed rgba(217,192,120,0.95)'
-                            : undefined,
-                      clipPath:
-                        layer.cropTop ||
-                        layer.cropRight ||
-                        layer.cropBottom ||
-                        layer.cropLeft ||
-                        layer.cropRadius
-                          ? `inset(${layer.cropTop || 0}% ${layer.cropRight || 0}% ${layer.cropBottom || 0}% ${layer.cropLeft || 0}% round ${layer.cropRadius || 0}px)`
-                          : undefined,
-                    }}
-                  >
-                    {layer.kind === 'seal' && (
-                      <div
-                        className="w-full aspect-square rounded-full shadow-lg flex items-center justify-center border-2 border-white/30"
-                        style={{ backgroundColor: layer.color }}
-                      >
-                        {layer.elements.length === 0 && (
-                          <span className="text-[10px] font-bold text-black/60">SELLO</span>
-                        )}
-                      </div>
-                    )}
-
-                    {/* Elementos hijos dentro de esta capa */}
-                    {layer.elements
-                      .filter((el) => el.visible !== false)
-                      .map((el, elIdx) => {
-                      const isElSelected =
-                        layer.id === activeLayer?.id && el.id === activeElement?.id;
-                      const elZIndex = layer.elements.length - elIdx;
-                      return (
-                        <div
-                          key={el.id}
-                          onPointerDown={(e) => {
-                            e.stopPropagation();
-                            setSelectedLayerId(layer.id);
-                            setSelectedElementId(el.id);
-                            dragStateRef.current = {
-                              type: 'element',
-                              layerId: layer.id,
-                              elementId: el.id,
-                              startX: e.clientX,
-                              startY: e.clientY,
-                              origX: el.x,
-                              origY: el.y,
-                            };
-                          }}
-                          style={{
-                            position: 'absolute',
-                            left: `${el.x}%`,
-                            top: `${el.y}%`,
-                            zIndex: elZIndex,
-                            width: `${el.width}%`,
-                            height: el.heightPct ? `${el.heightPct}%` : undefined,
-                            transformOrigin: `${el.pivotX ?? 50}% ${el.pivotY ?? 50}%`,
-                            transform: `translate(-${el.pivotX ?? 50}%, -${el.pivotY ?? 50}%) rotate(${el.rotation || 0}deg) scaleX(${el.flipX ? -1 : 1}) scaleY(${el.flipY ? -1 : 1})`,
-                            opacity: el.opacity ?? 1,
-                            mixBlendMode: el.chromaEnabled ? 'screen' : undefined,
-                            clipPath:
-                              el.cropTop || el.cropRight || el.cropBottom || el.cropLeft || el.cropRadius
-                                ? `inset(${el.cropTop || 0}% ${el.cropRight || 0}% ${el.cropBottom || 0}% ${el.cropLeft || 0}% round ${el.cropRadius || 0}px)`
-                                : undefined,
-                            cursor: 'move',
-                            border:
-                              isElSelected && highlightId === el.id
-                                ? '1.5px dashed rgba(217,192,120,0.95)'
-                                : undefined,
-                          }}
-                        >
-                          {el.kind === 'text' && (
-                            <p
-                              className="text-center font-serif leading-tight break-words"
-                              style={{
-                                color: el.color,
-                                fontSize: `${el.fontSize || 14}px`,
-                              }}
-                            >
-                              {el.content}
-                            </p>
-                          )}
-                          {el.kind === 'image' && el.mediaUrl && (
-                            <img
-                              src={el.mediaUrl}
-                              alt={el.name}
-                              className={`w-full pointer-events-none ${
-                                el.heightPct
-                                  ? el.preserveAspectRatio === false
-                                    ? 'h-full object-fill'
-                                    : 'h-full object-contain'
-                                  : 'h-auto object-contain'
-                              }`}
-                            />
-                          )}
-                          {el.kind === 'video' && el.mediaUrl && (
-                            <video
-                              src={el.mediaUrl}
-                              autoPlay
-                              loop
-                              muted
-                              playsInline
-                              className={`w-full rounded pointer-events-none ${
-                                el.heightPct
-                                  ? el.preserveAspectRatio === false
-                                    ? 'h-full object-fill'
-                                    : 'h-full object-cover'
-                                  : 'h-auto object-cover'
-                              }`}
-                            />
-                          )}
-                          {el.kind === 'shape' && (
-                            <div
-                              className="w-full h-full pointer-events-none"
-                              style={{
-                                backgroundColor: el.color,
-                                borderColor: el.borderColor || 'transparent',
-                                borderWidth: `${el.borderWidth || 0}px`,
-                                borderStyle: el.borderWidth ? 'solid' : 'none',
-                                borderRadius:
-                                  el.shapeType === 'circle'
-                                    ? '9999px'
-                                    : `${el.borderRadius ?? 0}px`,
-                                clipPath:
-                                  el.shapeType === 'diamond'
-                                    ? 'polygon(50% 0%, 100% 50%, 50% 100%, 0% 50%)'
-                                    : undefined,
-                                height: el.shapeType === 'line' ? '2px' : '100%',
-                                minHeight: el.shapeType === 'line' ? '2px' : '24px',
-                              }}
-                            />
-                          )}
-                        </div>
-                      );
-                    })}
-                  </div>
-                );
-              })}
-            </div>
-            </div>
-            </div>
-            <button
-              type="button"
-              onClick={() => setIsOpenAnim((v) => !v)}
-              className="px-3 py-1.5 rounded-lg border text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
-              style={{
-                borderColor: 'var(--border-color)',
-                backgroundColor: 'var(--bg-card)',
-                color: 'var(--primary-accent)',
-              }}
-            >
-              {isOpenAnim ? <RotateCcw className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
-              {isOpenAnim ? 'Cerrar sobre' : 'Probar apertura'}
-            </button>
-          </div>
-
-          <div className="flex-1 min-w-0 flex flex-col gap-3 min-h-0 overflow-hidden">
-            <div className="grid grid-cols-1 md:grid-cols-[2fr_3fr] gap-3 flex-1 min-h-0 overflow-hidden">
           {/* Columna 1 (Derecha arriba-izq): Nombre, Capas y sus Elementos */}
           <div
             className="p-3 flex flex-col gap-3 border-b md:border-b-0 md:border-r overflow-y-auto studio-scroll "
@@ -1296,19 +1191,19 @@ export function CardBuilderModal({
                             <button
                               type="button"
                               onClick={() => addTextElementToLayer(layer.id)}
-                              className="py-1 px-1 rounded border text-[9px] font-medium flex flex-col items-center justify-center gap-0.5 cursor-pointer"
+                              className="py-1 px-1 rounded border text-[9px] font-medium flex items-center justify-center gap-1 cursor-pointer hover:bg-white/5 whitespace-nowrap"
                               style={{ borderColor: 'var(--border-color)', color: 'var(--text-main)' }}
                               title="Agregar texto a esta capa"
                             >
-                              <Type className="w-3.5 h-3.5" />
+                              <Type className="w-3 h-3 shrink-0" />
                               <span>Texto</span>
                             </button>
                             <label
-                              className="py-1 px-1 rounded border text-[9px] font-medium flex flex-col items-center justify-center gap-0.5 cursor-pointer"
+                              className="py-1 px-1 rounded border text-[9px] font-medium flex items-center justify-center gap-1 cursor-pointer hover:bg-white/5 whitespace-nowrap"
                               style={{ borderColor: 'var(--border-color)', color: 'var(--text-main)' }}
                               title="Agregar imagen o SVG a esta capa"
                             >
-                              <ImageIcon className="w-3.5 h-3.5" />
+                              <ImageIcon className="w-3 h-3 shrink-0" />
                               <span>Img</span>
                               <input
                                 type="file"
@@ -1323,11 +1218,11 @@ export function CardBuilderModal({
                               />
                             </label>
                             <label
-                              className="py-1 px-1 rounded border text-[9px] font-medium flex flex-col items-center justify-center gap-0.5 cursor-pointer"
+                              className="py-1 px-1 rounded border text-[9px] font-medium flex items-center justify-center gap-1 cursor-pointer hover:bg-white/5 whitespace-nowrap"
                               style={{ borderColor: 'var(--border-color)', color: 'var(--text-main)' }}
                               title="Agregar video a esta capa"
                             >
-                              <Film className="w-3.5 h-3.5" />
+                              <Film className="w-3 h-3 shrink-0" />
                               <span>Video</span>
                               <input
                                 type="file"
@@ -1344,11 +1239,11 @@ export function CardBuilderModal({
                             <button
                               type="button"
                               onClick={() => addShapeElementToLayer(layer.id)}
-                              className="py-1 px-1 rounded border text-[9px] font-medium flex flex-col items-center justify-center gap-0.5 cursor-pointer"
+                              className="py-1 px-1 rounded border text-[9px] font-medium flex items-center justify-center gap-1 cursor-pointer hover:bg-white/5 whitespace-nowrap"
                               style={{ borderColor: 'var(--border-color)', color: 'var(--text-main)' }}
                               title="Agregar forma (shape) a esta capa"
                             >
-                              <Shapes className="w-3.5 h-3.5" />
+                              <Shapes className="w-3 h-3 shrink-0" />
                               <span>Shape</span>
                             </button>
                           </div>
@@ -1445,14 +1340,1043 @@ export function CardBuilderModal({
                 >
                   <Layers className="w-3 h-3 shrink-0" />
                   <span className="truncate font-medium flex-1 min-w-0">
-                    Invitación (1ª Escena)
+                    Invitación Genérica
                   </span>
-                  <span className="text-[9px] px-1 py-0.5 rounded bg-white/5">Base</span>
+                  <span className="text-[9px] px-1 py-0.5 rounded bg-white/5">Fondo</span>
                 </div>
               </div>
             </div>
           </div>
+          </div>
 
+          {/* Divisor vertical izquierdo (Capas ↔ Centro) */}
+          <div
+            onMouseDown={(e) => startPanelResize(e, 'x', layersWidth, 200, 480, 1, setLayersWidth)}
+            title="Arrastra para redimensionar Capas"
+            className="hidden lg:flex items-center justify-center w-2.5 shrink-0 cursor-col-resize group"
+          >
+            <div className="w-0.5 h-12 rounded-full bg-white/15 group-hover:bg-[var(--primary-accent)] transition-colors" />
+          </div>
+
+          {/* Centro: Preview (arriba, más alto) + Línea de Tiempo (abajo, compacta) */}
+          <div className="flex-1 min-w-0 flex flex-col gap-0 min-h-0 overflow-hidden">
+            <div className="flex-1 min-h-[220px] flex flex-col items-center justify-center overflow-hidden">
+          {/* Columna 2 (Izquierda completa): Preview 9:16 */}
+          <div
+            className={
+              embedded
+                ? 'flex flex-col items-center justify-between gap-2 w-full h-full relative px-2 pt-1'
+                : 'p-3 flex flex-col items-center justify-between gap-2 rounded-xl border w-full h-full relative'
+            }
+            style={
+              embedded
+                ? undefined
+                : { borderColor: 'var(--border-color)', backgroundColor: 'var(--bg-card)' }
+            }
+          >
+            {/* Barra superior del Preview: Zoom + Fit (izquierda) | Probar apertura (derecha) */}
+            <div className="w-full flex items-center justify-between gap-2 shrink-0 z-30">
+              <div
+                className="flex items-center gap-1 p-1 rounded-lg border text-[11px]"
+                style={{ borderColor: 'var(--border-color)', backgroundColor: 'var(--bg-card)' }}
+              >
+                <button
+                  type="button"
+                  onClick={() => setPreviewZoom((z) => Math.max(0.4, Math.round((z - 0.1) * 10) / 10))}
+                  className="px-1.5 py-0.5 rounded hover:bg-white/10 font-bold cursor-pointer"
+                  style={{ color: 'var(--text-main)' }}
+                  title="Alejar zoom"
+                >
+                  −
+                </button>
+                <span className="px-1 font-mono min-w-[38px] text-center" style={{ color: 'var(--text-muted)' }}>
+                  {Math.round(previewZoom * 100)}%
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setPreviewZoom((z) => Math.min(2, Math.round((z + 0.1) * 10) / 10))}
+                  className="px-1.5 py-0.5 rounded hover:bg-white/10 font-bold cursor-pointer"
+                  style={{ color: 'var(--text-main)' }}
+                  title="Acercar zoom"
+                >
+                  +
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setPreviewZoom(1)}
+                  className="px-2 py-0.5 rounded border-l hover:bg-white/10 font-semibold cursor-pointer"
+                  style={{ borderColor: 'var(--border-color)', color: 'var(--primary-accent)' }}
+                  title="Ajustar al contenedor (Fit)"
+                >
+                  Fit
+                </button>
+              </div>
+            </div>
+            <div
+              ref={previewWrapperRef}
+              className={`flex-1 min-h-0 w-full flex p-3 ${
+                previewZoom > 1 ? 'overflow-auto studio-scroll' : 'overflow-hidden'
+              }`}
+            >
+            <div
+              className="m-auto shrink-0 relative flex items-center justify-center"
+              style={{
+                width: `${Math.round(previewSize.w * previewZoom)}px`,
+                height: `${Math.round(previewSize.h * previewZoom)}px`,
+              }}
+            >
+            <div
+              className="rounded-[22px] p-1.5 border-[4px] shadow-2xl relative flex flex-col justify-center shrink-0 overflow-hidden transition-transform"
+              style={{
+                backgroundColor: '#000000',
+                borderColor: '#1f2937',
+                width: `${previewSize.w}px`,
+                height: `${previewSize.h}px`,
+                transform: `scale(${previewZoom})`,
+                transformOrigin: 'center center',
+              }}
+            >
+              {/* Isla Dinámica / Notch del teléfono */}
+              <div className="absolute top-2.5 left-1/2 -translate-x-1/2 w-16 h-3.5 bg-black rounded-full z-40 pointer-events-none border border-white/10" />
+            <div
+              ref={previewRef}
+              onPointerMove={(e) => {
+                const drag = dragStateRef.current;
+                const box = previewRef.current?.getBoundingClientRect();
+                if (!drag || !box) return;
+                const dxPct = ((e.clientX - drag.startX) / box.width) * 100;
+                const dyPct = ((e.clientY - drag.startY) / box.height) * 100;
+                const nx = Math.max(0, Math.min(100, Math.round(drag.origX + dxPct)));
+                const ny = Math.max(0, Math.min(100, Math.round(drag.origY + dyPct)));
+                if (drag.type === 'element' && drag.elementId) {
+                  updateElement(drag.layerId, drag.elementId, { x: nx, y: ny });
+                } else if (drag.type === 'layer') {
+                  updateLayer(drag.layerId, { x: nx, y: ny });
+                }
+              }}
+              onPointerUp={() => {
+                dragStateRef.current = null;
+              }}
+              onPointerLeave={() => {
+                dragStateRef.current = null;
+              }}
+              className="w-full h-full rounded-[18px] relative overflow-hidden select-none"
+              style={{
+                backgroundColor: initialTheme.backgroundColor,
+              }}
+            >
+              {/* Capa de fondo: Primera escena del diseñador de la invitación (renderizado exacto) */}
+              {firstScene && (
+                <div
+                  className="absolute inset-0 pointer-events-none overflow-hidden"
+                  style={{
+                    zIndex: 0,
+                    ...resolveBackgroundStyles(initialTheme),
+                    transition: `transform ${invitationDurationMs}ms cubic-bezier(0.22, 1, 0.36, 1), opacity ${invitationDurationMs}ms ease`,
+                    opacity: !isOpenAnim && invitationAnim === 'fade-in' ? 0.35 : 1,
+                    transform:
+                      !isOpenAnim && invitationAnim === 'scale-in'
+                        ? 'scale(0.92)'
+                        : !isOpenAnim && invitationAnim === 'slide-up'
+                          ? 'translateY(16px)'
+                          : 'none',
+                  }}
+                >
+                  {initialTheme.backgroundVideoEnabled !== false && initialTheme.backgroundVideo && (
+                    <BackgroundVideoLayer
+                      src={initialTheme.backgroundVideo}
+                      poster={initialTheme.backgroundVideoPoster}
+                      opacity={(initialTheme.backgroundVideoOpacity ?? 100) / 100}
+                      blurPx={initialTheme.backgroundVideoBlur ?? 0}
+                      speed={initialTheme.backgroundVideoSpeed ?? 1}
+                      loop={initialTheme.backgroundVideoLoop ?? true}
+                    />
+                  )}
+                  <div
+                    className="absolute inset-0 pointer-events-none"
+                    style={getTextureOverlayStyle(initialTheme.texture)}
+                  />
+                  <ParticleCanvas
+                    preset={initialTheme.particles || 'none'}
+                    density={initialTheme.particleDensity ?? 35}
+                    speed={initialTheme.particleSpeed ?? 1}
+                    color={initialTheme.particleColor || initialTheme.accentColor || '#d9c078'}
+                    secondaryColor={initialTheme.particleSecondaryColor}
+                    sizeMultiplier={initialTheme.particleSize ?? 1}
+                    opacityPercent={initialTheme.particleOpacity ?? 75}
+                    direction={initialTheme.particleDirection}
+                    layer={initialTheme.particleLayer}
+                    interactive={false}
+                  />
+                  <div className="relative w-full h-full">
+                    {(firstScene.elements || []).map((el) => (
+                      <SceneElementView
+                        key={el.id}
+                        element={el}
+                        theme={initialTheme}
+                        selected={false}
+                        interactive={false}
+                      />
+                    ))}
+                  </div>
+                </div>
+              )}
+              {layers
+                .map((layer, idx) => ({ layer, zIndex: idx + 1 }))
+                .filter(({ layer }) => layer.visible !== false)
+                .map(({ layer, zIndex }) => {
+                const isLayerSelected = layer.id === activeLayer?.id && !activeElement;
+                const currentMs = ((isOpenAnim ? 100 : timelinePct) / 100) * totalTimelineMs;
+                const jitterState = getJitterLayerState(layer, currentMs);
+                const kfState =
+                  jitterState ||
+                  getInterpolatedLayerState(layer, isOpenAnim ? 100 : timelinePct);
+                const evalPct = isOpenAnim ? 100 : timelinePct;
+                const dynOpacity = getPropValueAtPct(layer, 'opacity', layer.opacity ?? 100, evalPct);
+                const dynBlur = getPropValueAtPct(layer, 'blur', layer.blur ?? 0, evalPct);
+                const dynBackdropBlur = getPropValueAtPct(layer, 'backdropBlur', layer.backdropBlur ?? 0, evalPct);
+                const dynBrightness = getPropValueAtPct(layer, 'brightness', layer.brightness ?? 100, evalPct);
+                const dynContrast = getPropValueAtPct(layer, 'contrast', layer.contrast ?? 100, evalPct);
+                const dynSaturate = getPropValueAtPct(layer, 'saturate', layer.saturate ?? 100, evalPct);
+                const dynShadowBlur = getPropValueAtPct(layer, 'shadowBlur', layer.shadowBlur ?? 0, evalPct);
+
+                const baseOpacity = dynOpacity / 100;
+                const opacity =
+                  layer.propKeyframes?.opacity?.length
+                    ? baseOpacity
+                    : kfState?.opacity !== undefined
+                      ? kfState.opacity * baseOpacity
+                      : isOpenAnim && layer.anim === 'fade'
+                        ? 0.15
+                        : baseOpacity;
+                const layerFilter = [
+                  dynBlur ? `blur(${dynBlur}px)` : '',
+                  dynBrightness !== 100 ? `brightness(${dynBrightness}%)` : '',
+                  dynContrast !== 100 ? `contrast(${dynContrast}%)` : '',
+                  dynSaturate !== 100 ? `saturate(${dynSaturate}%)` : '',
+                ]
+                  .filter(Boolean)
+                  .join(' ');
+                const layerBackdropFilter = dynBackdropBlur
+                  ? `blur(${dynBackdropBlur}px)`
+                  : undefined;
+                const layerBoxShadow = dynShadowBlur
+                  ? `0 4px ${dynShadowBlur}px ${layer.shadowColor || 'rgba(0,0,0,0.45)'}`
+                  : undefined;
+                const layerX = kfState ? kfState.x : layer.x;
+                const layerY = kfState ? kfState.y : layer.y;
+                const layerRot = kfState ? kfState.rotation : layer.rotation;
+                const layerScale = kfState?.scale ?? 1;
+                const px = layer.pivotX ?? 50;
+                const py = layer.pivotY ?? 50;
+                const layerTransform = kfState
+                  ? `translate(-${px}%, -${py}%) rotate(${layerRot || 0}deg) scale(${layerScale})`
+                  : getLayerTransform(layer);
+                return (
+                  <div
+                    key={layer.id}
+                    onPointerDown={(e) => {
+                      e.stopPropagation();
+                      setSelectedLayerId(layer.id);
+                      setSelectedElementId(null);
+                      dragStateRef.current = {
+                        type: 'layer',
+                        layerId: layer.id,
+                        startX: e.clientX,
+                        startY: e.clientY,
+                        origX: layerX,
+                        origY: layerY,
+                      };
+                    }}
+                    style={{
+                      position: 'absolute',
+                      left: `${layerX}%`,
+                      top: `${layerY}%`,
+                      width: `${layer.width}%`,
+                      height: layer.heightPct ? `${layer.heightPct}%` : undefined,
+                      transformOrigin: `${layer.pivotX ?? 50}% ${layer.pivotY ?? 50}%`,
+                      transform: layerTransform,
+                      transition: dragStateRef.current || isPlayingTimeline
+                        ? 'none'
+                        : `transform ${layer.durationMs}ms cubic-bezier(0.22, 1, 0.36, 1), opacity ${layer.durationMs}ms ease`,
+                      opacity,
+                      filter: layerFilter || undefined,
+                      backdropFilter: layerBackdropFilter,
+                      mixBlendMode: layer.blendMode || 'normal',
+                      boxShadow: layerBoxShadow,
+                      overflow: 'hidden',
+                      cursor: 'move',
+                      zIndex,
+                      backgroundColor:
+                        layer.kind === 'flap' || layer.kind === 'container'
+                          ? layer.color
+                          : undefined,
+                      border:
+                        layer.kind === 'frame'
+                          ? `1px solid ${layer.color}`
+                          : isLayerSelected && highlightId === layer.id
+                            ? '1.5px dashed rgba(217,192,120,0.95)'
+                            : undefined,
+                      clipPath:
+                        layer.cropTop ||
+                        layer.cropRight ||
+                        layer.cropBottom ||
+                        layer.cropLeft ||
+                        layer.cropRadius
+                          ? `inset(${layer.cropTop || 0}% ${layer.cropRight || 0}% ${layer.cropBottom || 0}% ${layer.cropLeft || 0}% round ${layer.cropRadius || 0}px)`
+                          : undefined,
+                    }}
+                  >
+                    {layer.kind === 'seal' && (
+                      <div
+                        className="w-full aspect-square rounded-full shadow-lg flex items-center justify-center border-2 border-white/30"
+                        style={{ backgroundColor: layer.color }}
+                      >
+                        {layer.elements.length === 0 && (
+                          <span className="text-[10px] font-bold text-black/60">SELLO</span>
+                        )}
+                      </div>
+                    )}
+
+                    {/* Elementos hijos dentro de esta capa */}
+                    {layer.elements
+                      .filter((el) => el.visible !== false)
+                      .map((el, elIdx) => {
+                      const isElSelected =
+                        layer.id === activeLayer?.id && el.id === activeElement?.id;
+                      const elZIndex = layer.elements.length - elIdx;
+                      return (
+                        <div
+                          key={el.id}
+                          onPointerDown={(e) => {
+                            e.stopPropagation();
+                            setSelectedLayerId(layer.id);
+                            setSelectedElementId(el.id);
+                            dragStateRef.current = {
+                              type: 'element',
+                              layerId: layer.id,
+                              elementId: el.id,
+                              startX: e.clientX,
+                              startY: e.clientY,
+                              origX: el.x,
+                              origY: el.y,
+                            };
+                          }}
+                          style={{
+                            position: 'absolute',
+                            left: `${el.x}%`,
+                            top: `${el.y}%`,
+                            zIndex: elZIndex,
+                            width: `${el.width}%`,
+                            height: el.heightPct ? `${el.heightPct}%` : undefined,
+                            transformOrigin: `${el.pivotX ?? 50}% ${el.pivotY ?? 50}%`,
+                            transform: `translate(-${el.pivotX ?? 50}%, -${el.pivotY ?? 50}%) rotate(${el.rotation || 0}deg) scaleX(${el.flipX ? -1 : 1}) scaleY(${el.flipY ? -1 : 1})`,
+                            opacity: el.opacity ?? 1,
+                            mixBlendMode: el.chromaEnabled ? 'screen' : undefined,
+                            clipPath:
+                              el.cropTop || el.cropRight || el.cropBottom || el.cropLeft || el.cropRadius
+                                ? `inset(${el.cropTop || 0}% ${el.cropRight || 0}% ${el.cropBottom || 0}% ${el.cropLeft || 0}% round ${el.cropRadius || 0}px)`
+                                : undefined,
+                            cursor: 'move',
+                            border:
+                              isElSelected && highlightId === el.id
+                                ? '1.5px dashed rgba(217,192,120,0.95)'
+                                : undefined,
+                          }}
+                        >
+                          {el.kind === 'text' && (
+                            <p
+                              className="text-center font-serif leading-tight break-words"
+                              style={{
+                                color: el.color,
+                                fontSize: `${el.fontSize || 14}px`,
+                              }}
+                            >
+                              {el.content}
+                            </p>
+                          )}
+                          {el.kind === 'image' && el.mediaUrl && (
+                            <img
+                              src={el.mediaUrl}
+                              alt={el.name}
+                              className={`w-full pointer-events-none ${
+                                el.heightPct
+                                  ? el.preserveAspectRatio === false
+                                    ? 'h-full object-fill'
+                                    : 'h-full object-contain'
+                                  : 'h-auto object-contain'
+                              }`}
+                            />
+                          )}
+                          {el.kind === 'video' && el.mediaUrl && (
+                            <video
+                              src={el.mediaUrl}
+                              autoPlay
+                              loop
+                              muted
+                              playsInline
+                              className={`w-full rounded pointer-events-none ${
+                                el.heightPct
+                                  ? el.preserveAspectRatio === false
+                                    ? 'h-full object-fill'
+                                    : 'h-full object-cover'
+                                  : 'h-auto object-cover'
+                              }`}
+                            />
+                          )}
+                          {el.kind === 'shape' && (
+                            <div
+                              className="w-full h-full pointer-events-none"
+                              style={{
+                                backgroundColor: el.color,
+                                borderColor: el.borderColor || 'transparent',
+                                borderWidth: `${el.borderWidth || 0}px`,
+                                borderStyle: el.borderWidth ? 'solid' : 'none',
+                                borderRadius:
+                                  el.shapeType === 'circle'
+                                    ? '9999px'
+                                    : `${el.borderRadius ?? 0}px`,
+                                clipPath:
+                                  el.shapeType === 'diamond'
+                                    ? 'polygon(50% 0%, 100% 50%, 50% 100%, 0% 50%)'
+                                    : undefined,
+                                height: el.shapeType === 'line' ? '2px' : '100%',
+                                minHeight: el.shapeType === 'line' ? '2px' : '24px',
+                              }}
+                            />
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                );
+              })}
+            </div>
+            </div>
+            </div>
+            </div>
+          </div>
+            </div>
+            {/* Divisor horizontal (Preview ↔ Línea de tiempo) */}
+            <div
+              onMouseDown={(e) => startPanelResize(e, 'y', timelineHeight, 110, 420, -1, setTimelineHeight)}
+              title="Arrastra para redimensionar la Línea de tiempo"
+              className="flex items-center justify-center h-2.5 shrink-0 cursor-row-resize group"
+            >
+              <div className="h-0.5 w-16 rounded-full bg-white/15 group-hover:bg-[var(--primary-accent)] transition-colors" />
+            </div>
+            <div
+              className="shrink-0 flex flex-col overflow-hidden"
+              style={{ height: `${timelineHeight}px` }}
+            >
+        {/* Línea de tiempo global debajo de Capas y Propiedades */}
+        {activeLayer && (
+          <div
+            className="p-2.5 flex flex-col flex-1 min-h-0 rounded-xl border w-full overflow-hidden"
+            style={{ backgroundColor: 'var(--bg-card)', borderColor: 'var(--border-color)' }}
+          >
+            <div
+              className="p-2 rounded-lg border flex flex-col gap-1.5 flex-1 min-h-0 w-full overflow-hidden"
+              style={{ borderColor: 'var(--border-color)', backgroundColor: 'var(--bg-app)' }}
+            >
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="text-[11px] font-semibold" style={{ color: 'var(--primary-accent)' }}>
+                      Línea de Tiempo (GSAP)
+                    </span>
+                    <div
+                      className="flex items-center p-0.5 rounded-md border text-[10px] font-semibold"
+                      style={{ borderColor: 'var(--border-color)', backgroundColor: 'var(--bg-card)' }}
+                    >
+                      {([
+                        { id: 'idle', label: 'Idle' },
+                        { id: 'open', label: 'Apertura' },
+                        { id: 'close', label: 'Clausura' },
+                      ] as const).map((tab) => {
+                        const active = timelinePhase === tab.id;
+                        return (
+                          <button
+                            key={tab.id}
+                            type="button"
+                            onClick={() => {
+                              setTimelinePhase(tab.id);
+                              setIsPlayingTimeline(false);
+                              setTimelinePct(0);
+                              if (tab.id === 'idle') setIsOpenAnim(false);
+                            }}
+                            className="px-2 py-0.5 rounded cursor-pointer transition-colors"
+                            style={{
+                              backgroundColor: active ? 'var(--primary-accent)' : 'transparent',
+                              color: active ? '#ffffff' : 'var(--text-muted)',
+                            }}
+                          >
+                            {tab.label}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-1">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setIsPlayingTimeline(false);
+                        setTimelinePct(0);
+                      }}
+                      title="Ir al inicio"
+                      className="px-1.5 py-0.5 rounded border text-[10px] font-semibold cursor-pointer hover:bg-white/10"
+                      style={{ borderColor: 'var(--border-color)', color: 'var(--text-main)' }}
+                    >
+                      |◀
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (isPlayingTimeline) {
+                          setIsPlayingTimeline(false);
+                        } else {
+                          setIsOpenAnim(false);
+                          if (timelinePct >= 100) setTimelinePct(0);
+                          setIsPlayingTimeline(true);
+                        }
+                      }}
+                      title="Play / Pausa (Espacio)"
+                      className="px-2 py-0.5 rounded border text-[10px] font-semibold flex items-center gap-1 cursor-pointer"
+                      style={{ borderColor: 'var(--border-color)', color: 'var(--text-main)' }}
+                    >
+                      <Play className="w-2.5 h-2.5" /> {isPlayingTimeline ? 'Pausa' : 'Play'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setTimelineLoop((v) => !v)}
+                      title="Repetir en bucle (Loop)"
+                      className="px-2 py-0.5 rounded border text-[10px] font-semibold cursor-pointer"
+                      style={{
+                        borderColor: timelineLoop ? 'var(--primary-accent)' : 'var(--border-color)',
+                        backgroundColor: timelineLoop ? 'rgba(233,30,99,0.18)' : 'transparent',
+                        color: timelineLoop ? 'var(--primary-accent)' : 'var(--text-muted)',
+                      }}
+                    >
+                      Loop
+                    </button>
+                    <select
+                      value={timelineSpeed}
+                      onChange={(e) => setTimelineSpeed(Number(e.target.value) || 1)}
+                      title="Velocidad de reproducción"
+                      className="h-[22px] px-1 rounded border text-[10px] font-mono cursor-pointer"
+                      style={{
+                        borderColor: 'var(--border-color)',
+                        backgroundColor: 'var(--bg-card)',
+                        color: 'var(--text-main)',
+                      }}
+                    >
+                      <option value={0.5}>0.5x</option>
+                      <option value={1}>1x</option>
+                      <option value={1.5}>1.5x</option>
+                      <option value={2}>2x</option>
+                    </select>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const existing = activeLayer.keyframes || [];
+                        const hasKf = existing.some((k) => k.timePct === timelinePct);
+                        if (hasKf) {
+                          updateLayer(activeLayer.id, {
+                            keyframes: existing.filter((k) => k.timePct !== timelinePct),
+                          });
+                        } else {
+                          const interp = getInterpolatedLayerState(activeLayer, timelinePct);
+                          const nextKf: CardKeyframe = {
+                            timePct: timelinePct,
+                            x: interp?.x ?? activeLayer.x,
+                            y: interp?.y ?? activeLayer.y,
+                            rotation: interp?.rotation ?? activeLayer.rotation ?? 0,
+                            opacity: interp?.opacity ?? 1,
+                            scale: interp?.scale ?? 1,
+                            easing: 'easeInOut',
+                          };
+                          updateLayer(activeLayer.id, {
+                            keyframes: [...existing, nextKf].sort((a, b) => a.timePct - b.timePct),
+                          });
+                        }
+                      }}
+                      title="Agregar o quitar Keyframe (◆) en el fotograma actual"
+                      className="px-2 py-0.5 rounded border text-[10px] font-semibold cursor-pointer flex items-center gap-1"
+                      style={{
+                        borderColor: (activeLayer.keyframes || []).some((k) => k.timePct === timelinePct)
+                          ? '#f59e0b'
+                          : 'var(--border-color)',
+                        backgroundColor: (activeLayer.keyframes || []).some((k) => k.timePct === timelinePct)
+                          ? 'rgba(245,158,11,0.18)'
+                          : 'transparent',
+                        color: (activeLayer.keyframes || []).some((k) => k.timePct === timelinePct)
+                          ? '#fbbf24'
+                          : 'var(--text-main)',
+                      }}
+                    >
+                      <span>◆</span>
+                      <span>Keyframe</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (!confirm('¿Resetear las animaciones, acciones y keyframes de todas las capas? (Tus capas y elementos se conservarán)')) return;
+                        setIsPlayingTimeline(false);
+                        setIsOpenAnim(false);
+                        setTimelinePct(0);
+                        setLayers((prev) =>
+                          prev.map((l) => ({
+                            ...l,
+                            anim: 'none',
+                            actions: [],
+                            keyframes: [],
+                          })),
+                        );
+                      }}
+                      title="Resetear animaciones de todas las capas"
+                      className="px-2 py-0.5 rounded border text-[10px] font-semibold cursor-pointer hover:bg-rose-500/15 hover:text-rose-400"
+                      style={{ borderColor: 'var(--border-color)', color: 'var(--text-muted)' }}
+                    >
+                      Resetear
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const existing = activeLayer.actions || [];
+                        const nextAct: CardAction = {
+                          id: `act-${Date.now().toString(36)}`,
+                          name: 'Mover',
+                          kind: 'move',
+                          startMs: Math.round((timelinePct / 100) * totalTimelineMs),
+                          durationMs: 800,
+                          easing: 'easeOut',
+                          toX: Math.min(100, activeLayer.x + 20),
+                          toY: activeLayer.y,
+                        };
+                        updateLayer(activeLayer.id, { actions: [...existing, nextAct] });
+                      }}
+                      className="px-2 py-0.5 rounded text-[10px] font-semibold text-white cursor-pointer"
+                      style={{ backgroundColor: 'var(--primary-accent)' }}
+                    >
+                      + Acción
+                    </button>
+                  </div>
+                </div>
+
+                {/* Regla + scrubber alineada sobre las pistas de las capas */}
+                <div className="flex items-center shrink-0">
+                  <div className="w-[140px] shrink-0 px-2 text-[9px] font-mono uppercase tracking-wider opacity-50">
+                    Capas
+                  </div>
+                  <div className="flex-1 min-w-0 px-1 space-y-0.5">
+                    <div className="flex justify-between text-[9px] font-mono opacity-50 px-0.5">
+                      <span>0%</span>
+                      <span>25%</span>
+                      <span>50%</span>
+                      <span>75%</span>
+                      <span>100%</span>
+                    </div>
+                    <div className="relative h-5 flex items-center">
+                      <div
+                        className="absolute inset-x-0 h-1.5 rounded-full"
+                        style={{ backgroundColor: 'var(--bg-card)', border: '1px solid var(--border-color)' }}
+                      />
+                      <input
+                        type="range"
+                        min={0}
+                        max={100}
+                        value={timelinePct}
+                        onChange={(e) => {
+                          setIsPlayingTimeline(false);
+                          setTimelinePct(Number(e.target.value));
+                        }}
+                        className="relative w-full opacity-0 cursor-pointer z-20 h-5"
+                      />
+                      <div
+                        className="absolute top-0 bottom-0 w-0.5 pointer-events-none z-10"
+                        style={{
+                          left: `${timelinePct}%`,
+                          backgroundColor: 'var(--primary-accent)',
+                        }}
+                      />
+                    </div>
+                  </div>
+                </div>
+
+                {/* Pistas estilo After Effects: nombre a la izquierda | línea de tiempo y keyframes ◆ a la derecha */}
+                <div className="space-y-1 pt-1 flex-1 min-h-0 overflow-y-auto studio-scroll pr-0.5">
+                  {layers.map((layerRow) => {
+                    const isRowActive = layerRow.id === activeLayer?.id;
+                    const rowActions = layerRow.actions || [];
+                    const rowKeyframes = layerRow.keyframes || [];
+                    const propKfMap: Record<number, string[]> = {};
+                    Object.entries(layerRow.propKeyframes || {}).forEach(([prop, list]) => {
+                      (list || []).forEach((k) => {
+                        if (!propKfMap[k.timePct]) propKfMap[k.timePct] = [];
+                        propKfMap[k.timePct].push(prop);
+                      });
+                    });
+                    const propKfPcts = Object.keys(propKfMap).map(Number);
+                    const totalKfCount = new Set([
+                      ...rowKeyframes.map((k) => k.timePct),
+                      ...propKfPcts,
+                    ]).size;
+                    const isTlExpanded = Boolean(expandedTimelineLayers[layerRow.id]);
+                    const propLabels: Record<string, string> = {
+                      opacity: 'Opacidad',
+                      blur: 'Blur',
+                      backdropBlur: 'Cristal',
+                      brightness: 'Brillo',
+                      contrast: 'Contraste',
+                      saturate: 'Saturación',
+                      shadowBlur: 'Sombra',
+                    };
+                    const propEntries = Object.entries(layerRow.propKeyframes || {}).filter(
+                      ([, list]) => Array.isArray(list) && list.length > 0,
+                    );
+                    const hasSubTracks = rowKeyframes.length > 0 || propEntries.length > 0;
+                    return (
+                      <div
+                        key={layerRow.id}
+                        className="rounded border overflow-hidden"
+                        style={{
+                          borderColor: isRowActive ? 'var(--primary-accent)' : 'var(--border-color)',
+                          backgroundColor: isRowActive ? 'rgba(217,192,120,0.08)' : 'var(--bg-card)',
+                        }}
+                      >
+                      <div
+                        onClick={() => {
+                          setSelectedLayerId(layerRow.id);
+                          setSelectedElementId(null);
+                        }}
+                        className="cursor-pointer flex items-stretch overflow-hidden"
+                      >
+                        {/* Columna izquierda: nombre de la capa con flecha de acordeón */}
+                        <div
+                          className="w-[140px] shrink-0 px-2 py-1.5 border-r flex items-center justify-between gap-1 text-[10px]"
+                          style={{ borderColor: 'var(--border-color)' }}
+                        >
+                          <div className="flex items-center gap-1 min-w-0">
+                            {hasSubTracks ? (
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  setExpandedTimelineLayers((prev) => ({
+                                    ...prev,
+                                    [layerRow.id]: !prev[layerRow.id],
+                                  }));
+                                }}
+                                className="text-[9px] w-3.5 h-3.5 flex items-center justify-center rounded hover:bg-white/10 cursor-pointer shrink-0"
+                                title={isTlExpanded ? 'Contraer propiedades' : 'Desplegar propiedades con keyframes'}
+                              >
+                                {isTlExpanded ? '▾' : '▸'}
+                              </button>
+                            ) : (
+                              <span className="w-3.5 shrink-0" />
+                            )}
+                            <span
+                              className="font-semibold truncate"
+                              style={{ color: isRowActive ? 'var(--primary-accent)' : 'var(--text-main)' }}
+                            >
+                              {layerRow.name}
+                            </span>
+                          </div>
+                          <span className="text-[9px] opacity-60 shrink-0 font-mono">
+                            {totalKfCount > 0 ? `◆${totalKfCount}` : rowActions.length > 0 ? rowActions.length : ''}
+                          </span>
+                        </div>
+
+                        {/* Columna derecha: pista horizontal con cabezal, barras y keyframes ◆ */}
+                        <div className="flex-1 min-w-0 relative flex flex-col justify-center px-1 py-1 bg-black/20">
+                          {/* Playhead vertical */}
+                          <div
+                            className="absolute top-0 bottom-0 w-px pointer-events-none z-10"
+                            style={{ left: `${timelinePct}%`, backgroundColor: 'var(--primary-accent)' }}
+                          />
+
+                          {/* Keyframes ◆ de propiedades independientes (propKeyframes) */}
+                          {propKfPcts.map((pct) => (
+                            <button
+                              key={`${layerRow.id}-pkf-${pct}`}
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setSelectedLayerId(layerRow.id);
+                                setSelectedElementId(null);
+                                setIsPlayingTimeline(false);
+                                setTimelinePct(pct);
+                              }}
+                              title={`${pct}% • ${(propKfMap[pct] || []).join(', ')}`}
+                              className="absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-2.5 h-2.5 rotate-45 border cursor-pointer z-20 transition-transform hover:scale-125"
+                              style={{
+                                left: `${pct}%`,
+                                backgroundColor: pct === timelinePct && isRowActive ? '#fbbf24' : '#f59e0b',
+                                borderColor: '#000000',
+                              }}
+                            />
+                          ))}
+
+                          {/* Keyframes ◆ */}
+                          {rowKeyframes.map((kf) => (
+                            <button
+                              key={`${layerRow.id}-kf-${kf.timePct}`}
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setSelectedLayerId(layerRow.id);
+                                setSelectedElementId(null);
+                                setIsPlayingTimeline(false);
+                                setTimelinePct(kf.timePct);
+                              }}
+                              onContextMenu={(e) => {
+                                e.preventDefault();
+                                e.stopPropagation();
+                                setSelectedLayerId(layerRow.id);
+                                setSelectedElementId(null);
+                                setKfContextMenu({
+                                  x: e.clientX,
+                                  y: e.clientY,
+                                  layerId: layerRow.id,
+                                  timePct: kf.timePct,
+                                });
+                              }}
+                              title={`Keyframe ${kf.timePct}% • Clic derecho para borrar`}
+                              className="absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-2.5 h-2.5 rotate-45 border cursor-pointer z-20 transition-transform hover:scale-125"
+                              style={{
+                                left: `${kf.timePct}%`,
+                                backgroundColor: kf.timePct === timelinePct && isRowActive ? '#fbbf24' : '#f59e0b',
+                                borderColor: '#000000',
+                              }}
+                            />
+                          ))}
+
+                          {rowActions.length > 0 && (
+                          <div className="space-y-1">
+                            {rowActions.map((act) => {
+                              const leftPct = Math.min(100, (act.startMs / totalTimelineMs) * 100);
+                              const widthPct = Math.max(
+                                8,
+                                Math.min(100 - leftPct, (act.durationMs / totalTimelineMs) * 100),
+                              );
+                              return (
+                                <div key={act.id} className="space-y-1">
+                                  <div className="relative h-4 rounded bg-black/30 overflow-hidden">
+                                    <div
+                                      className="absolute top-0.5 bottom-0.5 rounded px-1.5 flex items-center text-[9px] font-semibold text-black truncate"
+                                      style={{
+                                        left: `${leftPct}%`,
+                                        width: `${widthPct}%`,
+                                        backgroundColor: 'var(--primary-accent)',
+                                      }}
+                                    >
+                                      {act.name}
+                                    </div>
+                                  </div>
+                                  {isRowActive && (
+                                    <div
+                                      className="grid grid-cols-3 gap-1 text-[9px]"
+                                      onClick={(e) => e.stopPropagation()}
+                                    >
+                                      <input
+                                        type="number"
+                                        min={0}
+                                        step={100}
+                                        value={act.startMs}
+                                        onChange={(e) =>
+                                          updateLayer(layerRow.id, {
+                                            actions: rowActions.map((a) =>
+                                              a.id === act.id
+                                                ? { ...a, startMs: Number(e.target.value) || 0 }
+                                                : a,
+                                            ),
+                                          })
+                                        }
+                                        title="Inicio (ms)"
+                                        className="h-5 px-1 rounded border font-mono"
+                                        style={{
+                                          backgroundColor: 'var(--bg-app)',
+                                          borderColor: 'var(--border-color)',
+                                          color: 'var(--text-main)',
+                                        }}
+                                      />
+                                      <input
+                                        type="number"
+                                        min={100}
+                                        step={100}
+                                        value={act.durationMs}
+                                        onChange={(e) =>
+                                          updateLayer(layerRow.id, {
+                                            actions: rowActions.map((a) =>
+                                              a.id === act.id
+                                                ? {
+                                                    ...a,
+                                                    durationMs: Math.max(
+                                                      100,
+                                                      Number(e.target.value) || 500,
+                                                    ),
+                                                  }
+                                                : a,
+                                            ),
+                                          })
+                                        }
+                                        title="Duración (ms)"
+                                        className="h-5 px-1 rounded border font-mono"
+                                        style={{
+                                          backgroundColor: 'var(--bg-app)',
+                                          borderColor: 'var(--border-color)',
+                                          color: 'var(--text-main)',
+                                        }}
+                                      />
+                                      <div className="flex items-center gap-1">
+                                        <select
+                                          value={act.easing}
+                                          onChange={(e) =>
+                                            updateLayer(layerRow.id, {
+                                              actions: rowActions.map((a) =>
+                                                a.id === act.id
+                                                  ? { ...a, easing: e.target.value as JitterEasing }
+                                                  : a,
+                                              ),
+                                            })
+                                          }
+                                          className="h-5 px-0.5 rounded border flex-1 min-w-0"
+                                          style={{
+                                            backgroundColor: 'var(--bg-app)',
+                                            borderColor: 'var(--border-color)',
+                                            color: 'var(--text-main)',
+                                          }}
+                                        >
+                                          <option value="linear">Linear</option>
+                                          <option value="easeIn">EaseIn</option>
+                                          <option value="easeOut">EaseOut</option>
+                                          <option value="easeInOut">InOut</option>
+                                          <option value="spring">Spring</option>
+                                        </select>
+                                        <button
+                                          type="button"
+                                          onClick={() =>
+                                            updateLayer(layerRow.id, {
+                                              actions: rowActions.filter((a) => a.id !== act.id),
+                                            })
+                                          }
+                                          className="text-rose-400 hover:text-rose-300 px-1 cursor-pointer"
+                                          title="Eliminar acción"
+                                        >
+                                          ×
+                                        </button>
+                                      </div>
+                                    </div>
+                                  )}
+                                </div>
+                              );
+                            })}
+                          </div>
+                        )}
+                        </div>
+                      </div>
+
+                      {/* Sub-pistas desplegables por propiedad con keyframes */}
+                      {isTlExpanded && hasSubTracks && (
+                        <div className="border-t" style={{ borderColor: 'var(--border-color)' }}>
+                          {rowKeyframes.length > 0 && (
+                            <div className="flex items-stretch text-[9px] bg-black/10 border-b last:border-b-0" style={{ borderColor: 'rgba(255,255,255,0.06)' }}>
+                              <div className="w-[140px] shrink-0 pl-6 pr-2 py-1 border-r truncate" style={{ borderColor: 'var(--border-color)', color: 'var(--text-muted)' }}>
+                                Transform / Posición
+                              </div>
+                              <div className="flex-1 min-w-0 relative px-1 py-1">
+                                <div className="absolute top-0 bottom-0 w-px pointer-events-none z-10" style={{ left: `${timelinePct}%`, backgroundColor: 'var(--primary-accent)' }} />
+                                {rowKeyframes.map((kf) => (
+                                  <button
+                                    key={`${layerRow.id}-sub-tf-${kf.timePct}`}
+                                    type="button"
+                                    onMouseDown={(e) =>
+                                      startKfDrag(e, layerRow.id, e.currentTarget.parentElement, kf.timePct)
+                                    }
+                                    onClick={() => {
+                                      setSelectedLayerId(layerRow.id);
+                                      setSelectedElementId(null);
+                                      setIsPlayingTimeline(false);
+                                      setTimelinePct(kf.timePct);
+                                    }}
+                                    title={`Transform ${kf.timePct}% • Arrastra para mover`}
+                                    className="absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-2 h-2 rotate-45 border cursor-ew-resize z-20 hover:scale-125"
+                                    style={{
+                                      left: `${kf.timePct}%`,
+                                      backgroundColor: kf.timePct === timelinePct && isRowActive ? '#fbbf24' : '#f59e0b',
+                                      borderColor: '#000000',
+                                    }}
+                                  />
+                                ))}
+                              </div>
+                            </div>
+                          )}
+                          {propEntries.map(([prop, list]) => (
+                            <div
+                              key={`${layerRow.id}-sub-${prop}`}
+                              className="flex items-stretch text-[9px] bg-black/10 border-b last:border-b-0"
+                              style={{ borderColor: 'rgba(255,255,255,0.06)' }}
+                            >
+                              <div className="w-[140px] shrink-0 pl-6 pr-2 py-1 border-r truncate" style={{ borderColor: 'var(--border-color)', color: 'var(--text-muted)' }}>
+                                {propLabels[prop] || prop}
+                              </div>
+                              <div className="flex-1 min-w-0 relative px-1 py-1">
+                                <div className="absolute top-0 bottom-0 w-px pointer-events-none z-10" style={{ left: `${timelinePct}%`, backgroundColor: 'var(--primary-accent)' }} />
+                                {(list || []).map((k) => (
+                                  <button
+                                    key={`${layerRow.id}-sub-${prop}-${k.timePct}`}
+                                    type="button"
+                                    onMouseDown={(e) =>
+                                      startKfDrag(e, layerRow.id, e.currentTarget.parentElement, k.timePct, prop)
+                                    }
+                                    onClick={() => {
+                                      setSelectedLayerId(layerRow.id);
+                                      setSelectedElementId(null);
+                                      setIsPlayingTimeline(false);
+                                      setTimelinePct(k.timePct);
+                                    }}
+                                    title={`${propLabels[prop] || prop}: ${k.value} (${k.timePct}%) • Arrastra para mover`}
+                                    className="absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-2 h-2 rotate-45 border cursor-ew-resize z-20 hover:scale-125"
+                                    style={{
+                                      left: `${k.timePct}%`,
+                                      backgroundColor: k.timePct === timelinePct && isRowActive ? '#fbbf24' : '#f59e0b',
+                                      borderColor: '#000000',
+                                    }}
+                                  />
+                                ))}
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
+        )}
+            </div>
+          </div>
+
+          {/* Divisor vertical derecho (Centro ↔ Propiedades) */}
+          <div
+            onMouseDown={(e) => startPanelResize(e, 'x', propsWidth, 240, 520, -1, setPropsWidth)}
+            title="Arrastra para redimensionar Propiedades"
+            className="hidden lg:flex items-center justify-center w-2.5 shrink-0 cursor-col-resize group"
+          >
+            <div className="w-0.5 h-12 rounded-full bg-white/15 group-hover:bg-[var(--primary-accent)] transition-colors" />
+          </div>
+
+          {/* Derecha: Propiedades */}
+          <div
+            className="w-full lg:shrink-0 flex flex-col min-h-0 overflow-hidden rounded-xl border"
+            style={{
+              width: typeof window !== 'undefined' && window.innerWidth >= 1024 ? `${propsWidth}px` : undefined,
+              borderColor: 'var(--border-color)',
+              backgroundColor: 'var(--bg-card)',
+            }}
+          >
           {/* Columna 3 (Derecha arriba-der): Propiedades de la capa o del elemento seleccionado */}
           <div
             className="p-3 flex flex-col gap-3 overflow-y-auto studio-scroll "
@@ -1464,7 +2388,7 @@ export function CardBuilderModal({
                 style={{ borderColor: 'var(--border-color)', backgroundColor: 'var(--bg-app)' }}
               >
                 <p className="text-[11px] font-semibold" style={{ color: 'var(--primary-accent)' }}>
-                  Capa Base: Invitación (1ª Escena)
+                  Capa Base: Invitación Genérica
                 </p>
                 <div className="grid grid-cols-2 gap-2">
                   <label className="space-y-1">
@@ -2403,358 +3327,241 @@ export function CardBuilderModal({
                       </div>
                     )}
                   </div>
+
+                  {/* Acordeón Capa: Efectos */}
+                  <div className="rounded border overflow-hidden" style={{ borderColor: 'var(--border-color)' }}>
+                    <button
+                      type="button"
+                      onClick={() => setOpenAcc((p) => ({ ...p, effects: !p.effects }))}
+                      className="w-full px-2.5 py-1.5 text-[11px] font-semibold flex items-center justify-between cursor-pointer"
+                      style={{ backgroundColor: 'var(--bg-card)', color: 'var(--text-main)' }}
+                    >
+                      <span>Efectos</span>
+                      {openAcc.effects ? (
+                        <ChevronDown className="w-3.5 h-3.5" />
+                      ) : (
+                        <ChevronRight className="w-3.5 h-3.5" />
+                      )}
+                    </button>
+                    {openAcc.effects && (() => {
+                      const setPropVal = (prop: keyof CardLayer, val: number) => {
+                        const existingList = activeLayer.propKeyframes?.[prop as string] || [];
+                        if (existingList.length > 0) {
+                          const nextList = [
+                            ...existingList.filter((k) => k.timePct !== timelinePct),
+                            { timePct: timelinePct, value: val },
+                          ].sort((a, b) => a.timePct - b.timePct);
+                          updateLayer(activeLayer.id, {
+                            [prop]: val,
+                            propKeyframes: {
+                              ...(activeLayer.propKeyframes || {}),
+                              [prop]: nextList,
+                            },
+                          } as Partial<CardLayer>);
+                        } else {
+                          updateLayer(activeLayer.id, { [prop]: val } as Partial<CardLayer>);
+                        }
+                      };
+                      const togglePropKf = (prop: string, currentVal: number) => {
+                        const existingList = activeLayer.propKeyframes?.[prop] || [];
+                        const hasHere = existingList.some((k) => k.timePct === timelinePct);
+                        const nextList = hasHere
+                          ? existingList.filter((k) => k.timePct !== timelinePct)
+                          : [...existingList, { timePct: timelinePct, value: currentVal }].sort(
+                              (a, b) => a.timePct - b.timePct,
+                            );
+                        updateLayer(activeLayer.id, {
+                          propKeyframes: {
+                            ...(activeLayer.propKeyframes || {}),
+                            [prop]: nextList,
+                          },
+                        });
+                      };
+                      const renderPropKfBtn = (prop: string, currentVal: number) => {
+                        const hasHere = (activeLayer.propKeyframes?.[prop] || []).some(
+                          (k) => k.timePct === timelinePct,
+                        );
+                        return (
+                          <button
+                            type="button"
+                            onClick={() => togglePropKf(prop, currentVal)}
+                            title={`Keyframe independiente para ${prop}`}
+                            className="text-[10px] leading-none cursor-pointer transition-colors"
+                            style={{ color: hasHere ? '#fbbf24' : 'var(--text-muted)' }}
+                          >
+                            {hasHere ? '◆' : '◇'}
+                          </button>
+                        );
+                      };
+                      const vOpacity = Math.round(getPropValueAtPct(activeLayer, 'opacity', activeLayer.opacity ?? 100, timelinePct));
+                      const vBlur = Math.round(getPropValueAtPct(activeLayer, 'blur', activeLayer.blur ?? 0, timelinePct));
+                      const vBackdrop = Math.round(getPropValueAtPct(activeLayer, 'backdropBlur', activeLayer.backdropBlur ?? 0, timelinePct));
+                      const vBrightness = Math.round(getPropValueAtPct(activeLayer, 'brightness', activeLayer.brightness ?? 100, timelinePct));
+                      const vContrast = Math.round(getPropValueAtPct(activeLayer, 'contrast', activeLayer.contrast ?? 100, timelinePct));
+                      const vSaturate = Math.round(getPropValueAtPct(activeLayer, 'saturate', activeLayer.saturate ?? 100, timelinePct));
+                      const vShadow = Math.round(getPropValueAtPct(activeLayer, 'shadowBlur', activeLayer.shadowBlur ?? 0, timelinePct));
+                      return (
+                      <div className="p-2.5 space-y-2.5 border-t" style={{ borderColor: 'var(--border-color)' }}>
+                        <div className="grid grid-cols-2 gap-2">
+                          <label className="space-y-1">
+                            <span className="text-[10px] font-semibold text-[var(--text-muted)] flex items-center justify-between gap-1">
+                              <span>Opacidad ({vOpacity}%)</span>
+                              {renderPropKfBtn('opacity', vOpacity)}
+                            </span>
+                            <input
+                              type="range"
+                              min={0}
+                              max={100}
+                              value={vOpacity}
+                              onChange={(e) => setPropVal('opacity', Number(e.target.value))}
+                              className="w-full accent-[var(--primary-accent)] cursor-pointer"
+                            />
+                          </label>
+                          <label className="space-y-1">
+                            <span className="text-[10px] font-semibold text-[var(--text-muted)] flex items-center justify-between gap-1">
+                              <span>Blur ({vBlur}px)</span>
+                              {renderPropKfBtn('blur', vBlur)}
+                            </span>
+                            <input
+                              type="range"
+                              min={0}
+                              max={24}
+                              value={vBlur}
+                              onChange={(e) => setPropVal('blur', Number(e.target.value))}
+                              className="w-full accent-[var(--primary-accent)] cursor-pointer"
+                            />
+                          </label>
+                          <label className="space-y-1">
+                            <span className="text-[10px] font-semibold text-[var(--text-muted)] flex items-center justify-between gap-1">
+                              <span>Cristal ({vBackdrop}px)</span>
+                              {renderPropKfBtn('backdropBlur', vBackdrop)}
+                            </span>
+                            <input
+                              type="range"
+                              min={0}
+                              max={24}
+                              value={vBackdrop}
+                              onChange={(e) => setPropVal('backdropBlur', Number(e.target.value))}
+                              className="w-full accent-[var(--primary-accent)] cursor-pointer"
+                            />
+                          </label>
+                          <label className="space-y-1">
+                            <span className="text-[10px] font-semibold text-[var(--text-muted)] flex items-center justify-between gap-1">
+                              <span>Brillo ({vBrightness}%)</span>
+                              {renderPropKfBtn('brightness', vBrightness)}
+                            </span>
+                            <input
+                              type="range"
+                              min={50}
+                              max={150}
+                              value={vBrightness}
+                              onChange={(e) => setPropVal('brightness', Number(e.target.value))}
+                              className="w-full accent-[var(--primary-accent)] cursor-pointer"
+                            />
+                          </label>
+                          <label className="space-y-1">
+                            <span className="text-[10px] font-semibold text-[var(--text-muted)] flex items-center justify-between gap-1">
+                              <span>Contraste ({vContrast}%)</span>
+                              {renderPropKfBtn('contrast', vContrast)}
+                            </span>
+                            <input
+                              type="range"
+                              min={50}
+                              max={150}
+                              value={vContrast}
+                              onChange={(e) => setPropVal('contrast', Number(e.target.value))}
+                              className="w-full accent-[var(--primary-accent)] cursor-pointer"
+                            />
+                          </label>
+                          <label className="space-y-1">
+                            <span className="text-[10px] font-semibold text-[var(--text-muted)] flex items-center justify-between gap-1">
+                              <span>Saturación ({vSaturate}%)</span>
+                              {renderPropKfBtn('saturate', vSaturate)}
+                            </span>
+                            <input
+                              type="range"
+                              min={0}
+                              max={200}
+                              value={vSaturate}
+                              onChange={(e) => setPropVal('saturate', Number(e.target.value))}
+                              className="w-full accent-[var(--primary-accent)] cursor-pointer"
+                            />
+                          </label>
+                        </div>
+                        <div className="grid grid-cols-2 gap-2 items-end">
+                          <label className="space-y-1">
+                            <span className="text-[10px] font-semibold text-[var(--text-muted)] flex items-center justify-between gap-1">
+                              <span>Sombra ({vShadow}px)</span>
+                              {renderPropKfBtn('shadowBlur', vShadow)}
+                            </span>
+                            <input
+                              type="range"
+                              min={0}
+                              max={40}
+                              value={vShadow}
+                              onChange={(e) => setPropVal('shadowBlur', Number(e.target.value))}
+                              className="w-full accent-[var(--primary-accent)] cursor-pointer"
+                            />
+                          </label>
+                          <ColorPickerPopover
+                            label="Color sombra"
+                            value={activeLayer.shadowColor || '#000000'}
+                            onChange={(v) => updateLayer(activeLayer.id, { shadowColor: v })}
+                            allowGradient={false}
+                          />
+                        </div>
+                        <label className="block space-y-1">
+                          <span className="text-[10px] font-semibold text-[var(--text-muted)]">
+                            Modo de fusión (Blend)
+                          </span>
+                          <select
+                            value={activeLayer.blendMode || 'normal'}
+                            onChange={(e) =>
+                              updateLayer(activeLayer.id, {
+                                blendMode: e.target.value as CardLayer['blendMode'],
+                              })
+                            }
+                            className="w-full h-7 px-2 rounded border text-[11px]"
+                            style={{
+                              backgroundColor: 'var(--bg-card)',
+                              borderColor: 'var(--border-color)',
+                              color: 'var(--text-main)',
+                            }}
+                          >
+                            <option value="normal">Normal</option>
+                            <option value="multiply">Multiply</option>
+                            <option value="screen">Screen</option>
+                            <option value="overlay">Overlay</option>
+                            <option value="soft-light">Soft Light</option>
+                          </select>
+                        </label>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            updateLayer(activeLayer.id, {
+                              opacity: 100,
+                              blur: 0,
+                              backdropBlur: 0,
+                              brightness: 100,
+                              contrast: 100,
+                              saturate: 100,
+                              blendMode: 'normal',
+                              shadowBlur: 0,
+                              propKeyframes: {},
+                            })
+                          }
+                          className="w-full py-1 rounded border text-[10px] font-semibold cursor-pointer hover:bg-white/5"
+                          style={{ borderColor: 'var(--border-color)', color: 'var(--text-muted)' }}
+                        >
+                          Restablecer efectos
+                        </button>
+                      </div>
+                      );
+                    })()}
+                  </div>
                 </div>
               )
             )}
-            </div>
-        {/* Línea de tiempo global debajo de Capas y Propiedades */}
-        {activeLayer && (
-          <div
-            className="p-3 space-y-2 rounded-xl border w-full md:col-span-2 shrink-0"
-            style={{ backgroundColor: 'var(--bg-card)', borderColor: 'var(--border-color)' }}
-          >
-            <div
-              className="p-2.5 rounded-lg border space-y-2 w-full"
-              style={{ borderColor: 'var(--border-color)', backgroundColor: 'var(--bg-app)' }}
-            >
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-[11px] font-semibold" style={{ color: 'var(--primary-accent)' }}>
-                    Línea de Tiempo ({timelinePct}%)
-                  </span>
-                  <div className="flex items-center gap-1">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        if (isPlayingTimeline) {
-                          setIsPlayingTimeline(false);
-                        } else {
-                          setIsOpenAnim(false);
-                          setTimelinePct(0);
-                          setIsPlayingTimeline(true);
-                        }
-                      }}
-                      className="px-2 py-0.5 rounded border text-[10px] font-semibold flex items-center gap-1 cursor-pointer"
-                      style={{ borderColor: 'var(--border-color)', color: 'var(--text-main)' }}
-                    >
-                      <Play className="w-2.5 h-2.5" /> {isPlayingTimeline ? 'Detener' : 'Play'}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const existing = activeLayer.actions || [];
-                        const nextAct: CardAction = {
-                          id: `act-${Date.now().toString(36)}`,
-                          name: 'Mover',
-                          kind: 'move',
-                          startMs: Math.round((timelinePct / 100) * totalTimelineMs),
-                          durationMs: 800,
-                          easing: 'easeOut',
-                          toX: Math.min(100, activeLayer.x + 20),
-                          toY: activeLayer.y,
-                        };
-                        updateLayer(activeLayer.id, { actions: [...existing, nextAct] });
-                      }}
-                      className="px-2 py-0.5 rounded text-[10px] font-semibold text-white cursor-pointer"
-                      style={{ backgroundColor: 'var(--primary-accent)' }}
-                    >
-                      + Acción
-                    </button>
-                  </div>
-                </div>
-
-                {/* Presets rápidos estilo Jitter */}
-                <div className="flex flex-wrap gap-1">
-                  {[
-                    { label: 'Slide Izq', kind: 'move' as const, toX: -40, easing: 'easeOut' as const },
-                    { label: 'Slide Der', kind: 'move' as const, toX: 140, easing: 'easeOut' as const },
-                    { label: 'Fade Out', kind: 'opacity' as const, toOpacity: 0, easing: 'easeInOut' as const },
-                    { label: 'Scale Up', kind: 'scale' as const, toScale: 1.15, easing: 'spring' as const },
-                    { label: 'Rotar 90°', kind: 'rotate' as const, toRotation: 90, easing: 'easeOut' as const },
-                  ].map((preset) => (
-                    <button
-                      key={preset.label}
-                      type="button"
-                      onClick={() => {
-                        const existing = activeLayer.actions || [];
-                        const nextAct: CardAction = {
-                          id: `act-${Date.now().toString(36)}`,
-                          name: preset.label,
-                          kind: preset.kind,
-                          startMs: Math.round((timelinePct / 100) * totalTimelineMs),
-                          durationMs: 900,
-                          easing: preset.easing,
-                          toX: preset.toX,
-                          toOpacity: preset.toOpacity,
-                          toScale: preset.toScale,
-                          toRotation: preset.toRotation,
-                        };
-                        updateLayer(activeLayer.id, { actions: [...existing, nextAct] });
-                      }}
-                      className="px-1.5 py-0.5 rounded border text-[9px] font-medium cursor-pointer hover:bg-white/5"
-                      style={{ borderColor: 'var(--border-color)', color: 'var(--text-muted)' }}
-                    >
-                      + {preset.label}
-                    </button>
-                  ))}
-                </div>
-
-                {/* Pistas globales de todas las capas estilo Jitter */}
-                <div className="space-y-1.5 pt-1 max-h-44 overflow-y-auto studio-scroll pr-0.5">
-                  {layers.map((layerRow) => {
-                    const isRowActive = layerRow.id === activeLayer?.id;
-                    const rowActions = layerRow.actions || [];
-                    return (
-                      <div
-                        key={layerRow.id}
-                        onClick={() => {
-                          setSelectedLayerId(layerRow.id);
-                          setSelectedElementId(null);
-                        }}
-                        className="p-1.5 rounded border space-y-1 cursor-pointer"
-                        style={{
-                          borderColor: isRowActive ? 'var(--primary-accent)' : 'var(--border-color)',
-                          backgroundColor: isRowActive ? 'rgba(217,192,120,0.08)' : 'var(--bg-card)',
-                        }}
-                      >
-                        <div className="flex items-center justify-between text-[10px]">
-                          <span
-                            className="font-semibold truncate"
-                            style={{ color: isRowActive ? 'var(--primary-accent)' : 'var(--text-main)' }}
-                          >
-                            {layerRow.name}
-                          </span>
-                          <span className="text-[9px] opacity-60">
-                            {rowActions.length} {rowActions.length === 1 ? 'acción' : 'acciones'}
-                          </span>
-                        </div>
-
-                        {rowActions.length > 0 && (
-                          <div className="space-y-1">
-                            {rowActions.map((act) => {
-                              const leftPct = Math.min(100, (act.startMs / totalTimelineMs) * 100);
-                              const widthPct = Math.max(
-                                8,
-                                Math.min(100 - leftPct, (act.durationMs / totalTimelineMs) * 100),
-                              );
-                              return (
-                                <div key={act.id} className="space-y-1">
-                                  <div className="relative h-4 rounded bg-black/30 overflow-hidden">
-                                    <div
-                                      className="absolute top-0.5 bottom-0.5 rounded px-1.5 flex items-center text-[9px] font-semibold text-black truncate"
-                                      style={{
-                                        left: `${leftPct}%`,
-                                        width: `${widthPct}%`,
-                                        backgroundColor: 'var(--primary-accent)',
-                                      }}
-                                    >
-                                      {act.name}
-                                    </div>
-                                  </div>
-                                  {isRowActive && (
-                                    <div
-                                      className="grid grid-cols-3 gap-1 text-[9px]"
-                                      onClick={(e) => e.stopPropagation()}
-                                    >
-                                      <input
-                                        type="number"
-                                        min={0}
-                                        step={100}
-                                        value={act.startMs}
-                                        onChange={(e) =>
-                                          updateLayer(layerRow.id, {
-                                            actions: rowActions.map((a) =>
-                                              a.id === act.id
-                                                ? { ...a, startMs: Number(e.target.value) || 0 }
-                                                : a,
-                                            ),
-                                          })
-                                        }
-                                        title="Inicio (ms)"
-                                        className="h-5 px-1 rounded border font-mono"
-                                        style={{
-                                          backgroundColor: 'var(--bg-app)',
-                                          borderColor: 'var(--border-color)',
-                                          color: 'var(--text-main)',
-                                        }}
-                                      />
-                                      <input
-                                        type="number"
-                                        min={100}
-                                        step={100}
-                                        value={act.durationMs}
-                                        onChange={(e) =>
-                                          updateLayer(layerRow.id, {
-                                            actions: rowActions.map((a) =>
-                                              a.id === act.id
-                                                ? {
-                                                    ...a,
-                                                    durationMs: Math.max(
-                                                      100,
-                                                      Number(e.target.value) || 500,
-                                                    ),
-                                                  }
-                                                : a,
-                                            ),
-                                          })
-                                        }
-                                        title="Duración (ms)"
-                                        className="h-5 px-1 rounded border font-mono"
-                                        style={{
-                                          backgroundColor: 'var(--bg-app)',
-                                          borderColor: 'var(--border-color)',
-                                          color: 'var(--text-main)',
-                                        }}
-                                      />
-                                      <div className="flex items-center gap-1">
-                                        <select
-                                          value={act.easing}
-                                          onChange={(e) =>
-                                            updateLayer(layerRow.id, {
-                                              actions: rowActions.map((a) =>
-                                                a.id === act.id
-                                                  ? { ...a, easing: e.target.value as JitterEasing }
-                                                  : a,
-                                              ),
-                                            })
-                                          }
-                                          className="h-5 px-0.5 rounded border flex-1 min-w-0"
-                                          style={{
-                                            backgroundColor: 'var(--bg-app)',
-                                            borderColor: 'var(--border-color)',
-                                            color: 'var(--text-main)',
-                                          }}
-                                        >
-                                          <option value="linear">Linear</option>
-                                          <option value="easeIn">EaseIn</option>
-                                          <option value="easeOut">EaseOut</option>
-                                          <option value="easeInOut">InOut</option>
-                                          <option value="spring">Spring</option>
-                                        </select>
-                                        <button
-                                          type="button"
-                                          onClick={() =>
-                                            updateLayer(layerRow.id, {
-                                              actions: rowActions.filter((a) => a.id !== act.id),
-                                            })
-                                          }
-                                          className="text-rose-400 hover:text-rose-300 px-1 cursor-pointer"
-                                          title="Eliminar acción"
-                                        >
-                                          ×
-                                        </button>
-                                      </div>
-                                    </div>
-                                  )}
-                                </div>
-                              );
-                            })}
-                          </div>
-                        )}
-                      </div>
-                    );
-                  })}
-                </div>
-
-                <div className="space-y-2 pt-1">
-                  {/* Regla de tiempo */}
-                  <div className="flex justify-between text-[9px] font-mono opacity-50 px-0.5">
-                    <span>0%</span>
-                    <span>25%</span>
-                    <span>50%</span>
-                    <span>75%</span>
-                    <span>100%</span>
-                  </div>
-
-                  {/* Pista con rombos de keyframes */}
-                  <div className="relative h-6 flex items-center">
-                    <div
-                      className="absolute inset-x-0 h-1.5 rounded-full"
-                      style={{ backgroundColor: 'var(--bg-card)', border: '1px solid var(--border-color)' }}
-                    />
-                    {/* Rombos (keyframes) sobre la pista */}
-                    {(activeLayer.keyframes || []).map((kf) => {
-                      const isCurrent = timelinePct === kf.timePct;
-                      return (
-                        <button
-                          key={kf.timePct}
-                          type="button"
-                          onClick={() => {
-                            setIsPlayingTimeline(false);
-                            setTimelinePct(kf.timePct);
-                          }}
-                          title={`Frame ${kf.timePct}% (clic para ir)`}
-                          className="absolute w-2.5 h-2.5 rotate-45 -translate-x-1/2 cursor-pointer z-10 transition-transform hover:scale-125"
-                          style={{
-                            left: `${kf.timePct}%`,
-                            backgroundColor: isCurrent ? 'var(--primary-accent)' : '#e2e8f0',
-                            border: '1px solid #0f172a',
-                          }}
-                        />
-                      );
-                    })}
-                    {/* Slider invisible encima para scrub suave */}
-                    <input
-                      type="range"
-                      min={0}
-                      max={100}
-                      value={timelinePct}
-                      onChange={(e) => {
-                        setIsPlayingTimeline(false);
-                        setTimelinePct(Number(e.target.value));
-                      }}
-                      className="relative w-full opacity-0 cursor-pointer z-20 h-6"
-                    />
-                    {/* Cabezal (Playhead) */}
-                    <div
-                      className="absolute top-0 bottom-0 w-0.5 pointer-events-none z-10"
-                      style={{
-                        left: `${timelinePct}%`,
-                        backgroundColor: 'var(--primary-accent)',
-                      }}
-                    />
-                  </div>
-                  {(activeLayer.keyframes || []).length > 0 && (
-                    <div className="flex flex-wrap gap-1 mt-1">
-                      {(activeLayer.keyframes || []).map((kf) => (
-                        <button
-                          key={kf.timePct}
-                          type="button"
-                          onClick={() => setTimelinePct(kf.timePct)}
-                          className="px-1.5 py-0.5 rounded border text-[9px] font-mono flex items-center gap-1 cursor-pointer"
-                          style={{
-                            borderColor:
-                              timelinePct === kf.timePct
-                                ? 'var(--primary-accent)'
-                                : 'var(--border-color)',
-                            color:
-                              timelinePct === kf.timePct
-                                ? 'var(--primary-accent)'
-                                : 'var(--text-muted)',
-                          }}
-                        >
-                          <span>{kf.timePct}%</span>
-                          <span
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              updateLayer(activeLayer.id, {
-                                keyframes: (activeLayer.keyframes || []).filter(
-                                  (k) => k.timePct !== kf.timePct,
-                                ),
-                              });
-                            }}
-                            className="hover:text-rose-400"
-                            title="Eliminar frame"
-                          >
-                            ×
-                          </span>
-                        </button>
-                      ))}
-                    </div>
-                  )}
-                </div>
-              </div>
-            </div>
-        )}
           </div>
         </div>
         </div>
@@ -2828,7 +3635,47 @@ export function CardBuilderModal({
       </div>
   );
 
-  if (embedded) return content;
+  if (embedded) return (
+    <>
+      {content}
+      {kfContextMenu && (
+        <div
+          className="fixed inset-0 z-[100]"
+          onClick={() => setKfContextMenu(null)}
+          onContextMenu={(e) => {
+            e.preventDefault();
+            setKfContextMenu(null);
+          }}
+        >
+          <div
+            className="fixed rounded-lg border shadow-xl py-1 min-w-[140px] z-[101]"
+            style={{
+              left: `${kfContextMenu.x}px`,
+              top: `${kfContextMenu.y}px`,
+              backgroundColor: 'var(--bg-card)',
+              borderColor: 'var(--border-color)',
+            }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <button
+              type="button"
+              onClick={() => {
+                updateLayer(kfContextMenu.layerId, {
+                  keyframes: (
+                    layers.find((l) => l.id === kfContextMenu.layerId)?.keyframes || []
+                  ).filter((k) => k.timePct !== kfContextMenu.timePct),
+                });
+                setKfContextMenu(null);
+              }}
+              className="w-full text-left px-3 py-1.5 text-xs font-semibold text-rose-400 hover:bg-rose-500/15 cursor-pointer"
+            >
+              Borrar
+            </button>
+          </div>
+        </div>
+      )}
+    </>
+  );
 
   return (
     <div

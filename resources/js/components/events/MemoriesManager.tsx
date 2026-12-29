@@ -120,6 +120,8 @@ export default function MemoriesManager({ eventId, event, activeSubTab, onSubTab
 
   const [audios, setAudios] = useState<MemoryMessage[]>([]);
   const [loadingAudios, setLoadingAudios] = useState(false);
+  const [playingAudioId, setPlayingAudioId] = useState<number | null>(null);
+  const audioRefs = useRef<Record<number, HTMLAudioElement | null>>({});
 
   const previewGridRef = useRef<HTMLDivElement | null>(null);
   const [previewLayout, setPreviewLayout] = useState<{ cols: 2 | 4; scale: number }>({
@@ -1855,45 +1857,116 @@ export default function MemoriesManager({ eventId, event, activeSubTab, onSubTab
               Aún no hay mensajes de voz recibidos para este evento.
             </div>
           ) : (
-            <div className="space-y-2">
-              {audios.map((m) => (
+            <div className="grid gap-3 [grid-template-columns:repeat(auto-fill,minmax(275px,1fr))]">
+              {[...audios]
+                .sort((a, b) => {
+                  const ta = a.created_at ? new Date(a.created_at).getTime() : 0;
+                  const tb = b.created_at ? new Date(b.created_at).getTime() : 0;
+                  return tb - ta;
+                })
+                .map((m) => {
+                const dateObj = m.created_at ? new Date(m.created_at) : null;
+                const formattedDate = dateObj
+                  ? dateObj.toLocaleString('es-ES', {
+                      day: '2-digit',
+                      month: '2-digit',
+                      year: 'numeric',
+                      hour: '2-digit',
+                      minute: '2-digit',
+                    })
+                  : '';
+                const displayTitle = formattedDate ? `${eventName} - ${formattedDate}` : `${eventName} - #${m.id}`;
+                const safeFileName = `${eventName}_${formattedDate || m.id}`
+                  .replace(/[/\\:*?"<>|,\s]+/g, '_')
+                  .replace(/_+/g, '_')
+                  .replace(/^_|_$/g, '');
+
+                const isPlaying = playingAudioId === m.id;
+                return (
                 <div
                   key={m.id}
-                  className="p-3 rounded-lg border flex flex-wrap items-center justify-between gap-3"
-                  style={{ borderColor: 'var(--border-color)', backgroundColor: 'var(--bg-app)' }}
+                  className="p-3 rounded-lg border flex flex-col gap-2.5 transition-colors"
+                  style={{
+                    borderColor: isPlaying ? 'var(--primary-accent)' : 'var(--border-color)',
+                    backgroundColor: isPlaying
+                      ? 'color-mix(in srgb, var(--primary-accent) 18%, var(--bg-app))'
+                      : 'var(--bg-app)',
+                  }}
                 >
-                  <div className="min-w-0">
-                    <p className="text-xs font-semibold truncate" style={{ color: 'var(--text-main)' }}>
-                      {m.original_name || `Audio #${m.id}`}
-                    </p>
-                    <p className="text-[10px]" style={{ color: 'var(--text-muted)' }}>
-                      {m.size_bytes ? `${Math.round(m.size_bytes / 1024)} KB` : ''}{' '}
-                      {m.created_at ? `• ${new Date(m.created_at).toLocaleString()}` : ''}
-                    </p>
+                  <div className="flex items-start justify-between gap-2 min-w-0">
+                    <div className="min-w-0">
+                      <p className="text-xs font-semibold truncate" style={{ color: 'var(--text-main)' }} title={displayTitle}>
+                        {displayTitle}
+                      </p>
+                      <p className="text-[10px]" style={{ color: 'var(--text-muted)' }}>
+                        {m.size_bytes ? `${Math.round(m.size_bytes / 1024)} KB` : ''}
+                        {m.duration_sec ? ` • ${m.duration_sec}s` : ''}
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          try {
+                            const res = await fetch(`/api/esp/events/${eventId}/messages/${m.id}/download`);
+                            if (!res.ok) throw new Error('HTTP ' + res.status);
+                            const blob = await res.blob();
+                            const ext = blob.type.includes('mpeg') ? 'mp3' : 'wav';
+                            const blobUrl = URL.createObjectURL(blob);
+                            const a = document.createElement('a');
+                            a.href = blobUrl;
+                            a.download = `${safeFileName}.${ext}`;
+                            document.body.appendChild(a);
+                            a.click();
+                            a.remove();
+                            setTimeout(() => URL.revokeObjectURL(blobUrl), 5000);
+                          } catch {
+                            alert('No se pudo descargar el audio.');
+                          }
+                        }}
+                        className="p-1.5 rounded border hover:bg-white/5 cursor-pointer"
+                        style={{ borderColor: 'var(--border-color)', color: 'var(--text-main)' }}
+                        title="Descargar"
+                      >
+                        <Download className="w-3.5 h-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => void handleDeleteAudio(m.id)}
+                        className="p-1.5 rounded border hover:text-rose-400 cursor-pointer"
+                        style={{ borderColor: 'var(--border-color)', color: 'var(--text-muted)' }}
+                        title="Eliminar"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
                   </div>
-                  <div className="flex items-center gap-2">
-                    <audio controls src={m.url} className="h-8" />
-                    <a
-                      href={m.url}
-                      download
-                      className="p-1.5 rounded border hover:bg-white/5"
-                      style={{ borderColor: 'var(--border-color)', color: 'var(--text-main)' }}
-                      title="Descargar"
-                    >
-                      <Download className="w-3.5 h-3.5" />
-                    </a>
-                    <button
-                      type="button"
-                      onClick={() => void handleDeleteAudio(m.id)}
-                      className="p-1.5 rounded border hover:text-rose-400 cursor-pointer"
-                      style={{ borderColor: 'var(--border-color)', color: 'var(--text-muted)' }}
-                      title="Eliminar"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </button>
-                  </div>
+                  <audio
+                    ref={(el) => {
+                      audioRefs.current[m.id] = el;
+                    }}
+                    controls
+                    controlsList="nodownload noplaybackrate"
+                    src={m.url}
+                    className="w-full h-8"
+                    onPlay={() => {
+                      Object.entries(audioRefs.current).forEach(([id, el]) => {
+                        if (Number(id) !== m.id && el && !el.paused) {
+                          el.pause();
+                        }
+                      });
+                      setPlayingAudioId(m.id);
+                    }}
+                    onPause={() => {
+                      setPlayingAudioId((prev) => (prev === m.id ? null : prev));
+                    }}
+                    onEnded={() => {
+                      setPlayingAudioId((prev) => (prev === m.id ? null : prev));
+                    }}
+                  />
                 </div>
-              ))}
+                );
+              })}
             </div>
           )}
         </div>
