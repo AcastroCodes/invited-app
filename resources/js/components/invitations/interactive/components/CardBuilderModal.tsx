@@ -75,6 +75,15 @@ export interface CardElement {
   cropLeft?: number;
   cropRadius?: number;
   visible?: boolean;
+  propKeyframes?: Record<string, Array<{ timePct: number; value: number }>>;
+  phaseTimelines?: {
+    idle?: {
+      propKeyframes?: Record<string, Array<{ timePct: number; value: number }>>;
+    };
+    close?: {
+      propKeyframes?: Record<string, Array<{ timePct: number; value: number }>>;
+    };
+  };
 }
 
 export type JitterEasing = 'linear' | 'easeIn' | 'easeOut' | 'easeInOut' | 'spring';
@@ -147,6 +156,7 @@ export interface CardLayer {
   blendMode?: 'normal' | 'multiply' | 'screen' | 'overlay' | 'soft-light';
   shadowColor?: string;
   shadowBlur?: number;
+  triggerAction?: 'none' | 'open-card' | 'close-card';
   layerStyle?: ElementStyleConfig;
   propKeyframes?: Record<string, Array<{ timePct: number; value: number }>>;
   phaseTimelines?: {
@@ -401,6 +411,7 @@ export function CardBuilderModal({
     crop: boolean;
     props: boolean;
     effects: boolean;
+    action: boolean;
   }>({
     size: true,
     text: true,
@@ -408,6 +419,7 @@ export function CardBuilderModal({
     crop: false,
     props: true,
     effects: false,
+    action: false,
   });
   const [invitationAnim, setInvitationAnim] = useState<
     'none' | 'fade-in' | 'scale-in' | 'slide-up'
@@ -616,6 +628,38 @@ export function CardBuilderModal({
     if (phase === 'idle') return layer.phaseTimelines?.idle?.propKeyframes || {};
     if (phase === 'close') return layer.phaseTimelines?.close?.propKeyframes || {};
     return layer.propKeyframes || {};
+  };
+
+  const getElPhasePropKeyframes = (
+    el: CardElement,
+    phase: 'idle' | 'open' | 'close' = timelinePhase,
+  ): Record<string, Array<{ timePct: number; value: number }>> => {
+    if (phase === 'idle') return el.phaseTimelines?.idle?.propKeyframes || {};
+    if (phase === 'close') return el.phaseTimelines?.close?.propKeyframes || {};
+    return el.propKeyframes || {};
+  };
+
+  const getElPropValueAtPct = (
+    el: CardElement,
+    prop: string,
+    fallback: number,
+    pct: number,
+  ): number => {
+    const list = getElPhasePropKeyframes(el)?.[prop];
+    if (!list || list.length === 0) return fallback;
+    const sorted = [...list].sort((a, b) => a.timePct - b.timePct);
+    if (pct <= sorted[0].timePct) return sorted[0].value;
+    if (pct >= sorted[sorted.length - 1].timePct) return sorted[sorted.length - 1].value;
+    for (let i = 0; i < sorted.length - 1; i++) {
+      const a = sorted[i];
+      const b = sorted[i + 1];
+      if (pct >= a.timePct && pct <= b.timePct) {
+        const span = Math.max(0.0001, b.timePct - a.timePct);
+        const t = (pct - a.timePct) / span;
+        return a.value + (b.value - a.value) * t;
+      }
+    }
+    return fallback;
   };
 
   const getPropValueAtPct = (
@@ -1809,6 +1853,12 @@ export function CardBuilderModal({
                       const isElSelected =
                         layer.id === activeLayer?.id && el.id === activeElement?.id;
                       const elZIndex = layer.elements.length - elIdx;
+                      const elOpacity = getElPropValueAtPct(el, 'opacity', Math.round((el.opacity ?? 1) * 100), evalPct) / 100;
+                      const elBlur = getElPropValueAtPct(el, 'blur', el.blur ?? 0, evalPct);
+                      const elBackdrop = getElPropValueAtPct(el, 'backdropBlur', el.backdropBlur ?? 0, evalPct);
+                      const elBrightness = getElPropValueAtPct(el, 'brightness', el.brightness ?? 100, evalPct);
+                      const elContrast = getElPropValueAtPct(el, 'contrast', el.contrast ?? 100, evalPct);
+                      const elSaturate = getElPropValueAtPct(el, 'saturate', el.saturate ?? 100, evalPct);
                       return (
                         <div
                           key={el.id}
@@ -1835,23 +1885,17 @@ export function CardBuilderModal({
                             height: el.heightPct && el.heightPct > 0 ? `${el.heightPct}%` : 'auto',
                             transformOrigin: `${el.pivotX ?? 50}% ${el.pivotY ?? 50}%`,
                             transform: `translate(-${el.pivotX ?? 50}%, -${el.pivotY ?? 50}%) rotate(${el.rotation || 0}deg) scaleX(${el.flipX ? -1 : 1}) scaleY(${el.flipY ? -1 : 1})`,
-                            opacity: el.opacity ?? 1,
+                            opacity: elOpacity,
                             filter:
                               [
-                                el.blur ? `blur(${el.blur}px)` : '',
-                                el.brightness !== undefined && el.brightness !== 100
-                                  ? `brightness(${el.brightness}%)`
-                                  : '',
-                                el.contrast !== undefined && el.contrast !== 100
-                                  ? `contrast(${el.contrast}%)`
-                                  : '',
-                                el.saturate !== undefined && el.saturate !== 100
-                                  ? `saturate(${el.saturate}%)`
-                                  : '',
+                                elBlur ? `blur(${elBlur}px)` : '',
+                                elBrightness !== 100 ? `brightness(${elBrightness}%)` : '',
+                                elContrast !== 100 ? `contrast(${elContrast}%)` : '',
+                                elSaturate !== 100 ? `saturate(${elSaturate}%)` : '',
                               ]
                                 .filter(Boolean)
                                 .join(' ') || undefined,
-                            backdropFilter: el.backdropBlur ? `blur(${el.backdropBlur}px)` : undefined,
+                            backdropFilter: elBackdrop ? `blur(${elBackdrop}px)` : undefined,
                             mixBlendMode: el.chromaEnabled ? 'screen' : (el.blendMode || 'normal'),
                             clipPath:
                               el.cropTop || el.cropRight || el.cropBottom || el.cropLeft || el.cropRadius
@@ -3330,7 +3374,96 @@ export function CardBuilderModal({
                     <span>Efectos</span>
                     {openAcc.props ? <ChevronDown className="w-3.5 h-3.5" /> : <ChevronRight className="w-3.5 h-3.5" />}
                   </button>
-                  {openAcc.props && (
+                  {openAcc.props && (() => {
+                    const activeElPropKfs = getElPhasePropKeyframes(activeElement);
+                    const setElPropVal = (prop: keyof CardElement, val: number) => {
+                      const existingList = activeElPropKfs?.[prop as string] || [];
+                      if (existingList.length > 0) {
+                        const nextList = [
+                          ...existingList.filter((k) => k.timePct !== timelinePct),
+                          { timePct: timelinePct, value: val },
+                        ].sort((a, b) => a.timePct - b.timePct);
+                        if (timelinePhase === 'idle' || timelinePhase === 'close') {
+                          updateElement(activeLayer.id, activeElement.id, {
+                            [prop]: val,
+                            phaseTimelines: {
+                              ...(activeElement.phaseTimelines || {}),
+                              [timelinePhase]: {
+                                ...(activeElement.phaseTimelines?.[timelinePhase] || {}),
+                                propKeyframes: {
+                                  ...activeElPropKfs,
+                                  [prop]: nextList,
+                                },
+                              },
+                            },
+                          } as Partial<CardElement>);
+                        } else {
+                          updateElement(activeLayer.id, activeElement.id, {
+                            [prop]: val,
+                            propKeyframes: {
+                              ...activeElPropKfs,
+                              [prop]: nextList,
+                            },
+                          } as Partial<CardElement>);
+                        }
+                      } else {
+                        updateElement(activeLayer.id, activeElement.id, { [prop]: val } as Partial<CardElement>);
+                      }
+                    };
+                    const toggleElPropKf = (prop: string, currentVal: number) => {
+                      const existingList = activeElPropKfs?.[prop] || [];
+                      const hasHere = existingList.some((k) => k.timePct === timelinePct);
+                      const nextList = hasHere
+                        ? existingList.filter((k) => k.timePct !== timelinePct)
+                        : [...existingList, { timePct: timelinePct, value: currentVal }].sort(
+                            (a, b) => a.timePct - b.timePct,
+                          );
+                      if (timelinePhase === 'idle' || timelinePhase === 'close') {
+                        updateElement(activeLayer.id, activeElement.id, {
+                          phaseTimelines: {
+                            ...(activeElement.phaseTimelines || {}),
+                            [timelinePhase]: {
+                              ...(activeElement.phaseTimelines?.[timelinePhase] || {}),
+                              propKeyframes: {
+                                ...activeElPropKfs,
+                                [prop]: nextList,
+                              },
+                            },
+                          },
+                        });
+                      } else {
+                        updateElement(activeLayer.id, activeElement.id, {
+                          propKeyframes: {
+                            ...activeElPropKfs,
+                            [prop]: nextList,
+                          },
+                        });
+                      }
+                    };
+                    const renderElPropKfBtn = (prop: string, currentVal: number) => {
+                      const hasHere = (activeElPropKfs?.[prop] || []).some(
+                        (k) => k.timePct === timelinePct,
+                      );
+                      return (
+                        <button
+                          type="button"
+                          onClick={() => toggleElPropKf(prop, currentVal)}
+                          title={`Keyframe independiente para ${prop}`}
+                          className="text-[10px] leading-none cursor-pointer transition-colors"
+                          style={{ color: hasHere ? '#fbbf24' : 'var(--text-muted)' }}
+                        >
+                          {hasHere ? '◆' : '◇'}
+                        </button>
+                      );
+                    };
+                    const vElOpacity = getElPropValueAtPct(activeElement, 'opacity', activeElement.opacity ?? 1, timelinePct);
+                    const vElOpacityPct = Math.round(vElOpacity * 100);
+                    const vElBlur = Math.round(getElPropValueAtPct(activeElement, 'blur', activeElement.blur ?? 0, timelinePct));
+                    const vElBackdrop = Math.round(getElPropValueAtPct(activeElement, 'backdropBlur', activeElement.backdropBlur ?? 0, timelinePct));
+                    const vElBrightness = Math.round(getElPropValueAtPct(activeElement, 'brightness', activeElement.brightness ?? 100, timelinePct));
+                    const vElContrast = Math.round(getElPropValueAtPct(activeElement, 'contrast', activeElement.contrast ?? 100, timelinePct));
+                    const vElSaturate = Math.round(getElPropValueAtPct(activeElement, 'saturate', activeElement.saturate ?? 100, timelinePct));
+                    return (
                     <div className="p-2.5 space-y-2.5 border-t" style={{ borderColor: 'var(--border-color)' }}>
                       <label className="block space-y-1">
                         <span className="text-[10px] font-semibold text-[var(--text-muted)]">
@@ -3359,104 +3492,86 @@ export function CardBuilderModal({
                       </label>
                       <div className="grid grid-cols-2 gap-2">
                         <label className="space-y-1">
-                          <span className="text-[10px] font-semibold text-[var(--text-muted)]">
-                            Opacidad ({Math.round((activeElement.opacity ?? 1) * 100)}%)
+                          <span className="text-[10px] font-semibold text-[var(--text-muted)] flex items-center justify-between gap-1">
+                            <span>Opacidad ({vElOpacityPct}%)</span>
+                            {renderElPropKfBtn('opacity', vElOpacity)}
                           </span>
                           <input
                             type="range"
                             min={0}
                             max={100}
-                            value={Math.round((activeElement.opacity ?? 1) * 100)}
-                            onChange={(e) =>
-                              updateElement(activeLayer.id, activeElement.id, {
-                                opacity: Number(e.target.value) / 100,
-                              })
-                            }
+                            value={vElOpacityPct}
+                            onChange={(e) => setElPropVal('opacity', Number(e.target.value) / 100)}
                             className="w-full accent-[var(--primary-accent)] cursor-pointer"
                           />
                         </label>
                         <label className="space-y-1">
-                          <span className="text-[10px] font-semibold text-[var(--text-muted)]">
-                            Blur ({activeElement.blur ?? 0}px)
+                          <span className="text-[10px] font-semibold text-[var(--text-muted)] flex items-center justify-between gap-1">
+                            <span>Blur ({vElBlur}px)</span>
+                            {renderElPropKfBtn('blur', vElBlur)}
                           </span>
                           <input
                             type="range"
                             min={0}
                             max={24}
-                            value={activeElement.blur ?? 0}
-                            onChange={(e) =>
-                              updateElement(activeLayer.id, activeElement.id, {
-                                blur: Number(e.target.value),
-                              })
-                            }
+                            value={vElBlur}
+                            onChange={(e) => setElPropVal('blur', Number(e.target.value))}
                             className="w-full accent-[var(--primary-accent)] cursor-pointer"
                           />
                         </label>
                         <label className="space-y-1">
-                          <span className="text-[10px] font-semibold text-[var(--text-muted)]">
-                            Cristal ({activeElement.backdropBlur ?? 0}px)
+                          <span className="text-[10px] font-semibold text-[var(--text-muted)] flex items-center justify-between gap-1">
+                            <span>Cristal ({vElBackdrop}px)</span>
+                            {renderElPropKfBtn('backdropBlur', vElBackdrop)}
                           </span>
                           <input
                             type="range"
                             min={0}
                             max={24}
-                            value={activeElement.backdropBlur ?? 0}
-                            onChange={(e) =>
-                              updateElement(activeLayer.id, activeElement.id, {
-                                backdropBlur: Number(e.target.value),
-                              })
-                            }
+                            value={vElBackdrop}
+                            onChange={(e) => setElPropVal('backdropBlur', Number(e.target.value))}
                             className="w-full accent-[var(--primary-accent)] cursor-pointer"
                           />
                         </label>
                         <label className="space-y-1">
-                          <span className="text-[10px] font-semibold text-[var(--text-muted)]">
-                            Brillo ({activeElement.brightness ?? 100}%)
+                          <span className="text-[10px] font-semibold text-[var(--text-muted)] flex items-center justify-between gap-1">
+                            <span>Brillo ({vElBrightness}%)</span>
+                            {renderElPropKfBtn('brightness', vElBrightness)}
                           </span>
                           <input
                             type="range"
                             min={50}
                             max={150}
-                            value={activeElement.brightness ?? 100}
-                            onChange={(e) =>
-                              updateElement(activeLayer.id, activeElement.id, {
-                                brightness: Number(e.target.value),
-                              })
-                            }
+                            value={vElBrightness}
+                            onChange={(e) => setElPropVal('brightness', Number(e.target.value))}
                             className="w-full accent-[var(--primary-accent)] cursor-pointer"
                           />
                         </label>
                         <label className="space-y-1">
-                          <span className="text-[10px] font-semibold text-[var(--text-muted)]">
-                            Contraste ({activeElement.contrast ?? 100}%)
+                          <span className="text-[10px] font-semibold text-[var(--text-muted)] flex items-center justify-between gap-1">
+                            <span>Contraste ({vElContrast}%)</span>
+                            {renderElPropKfBtn('contrast', vElContrast)}
                           </span>
                           <input
                             type="range"
                             min={50}
                             max={150}
-                            value={activeElement.contrast ?? 100}
-                            onChange={(e) =>
-                              updateElement(activeLayer.id, activeElement.id, {
-                                contrast: Number(e.target.value),
-                              })
-                            }
+                            value={vElContrast}
+                            onChange={(e) => setElPropVal('contrast', Number(e.target.value))}
                             className="w-full accent-[var(--primary-accent)] cursor-pointer"
                           />
                         </label>
                         <label className="space-y-1">
-                          <span className="text-[10px] font-semibold text-[var(--text-muted)]">
-                            Saturación ({activeElement.saturate ?? 100}%)
+                          <span className="text-[10px] font-semibold text-[var(--text-muted)] flex items-center justify-between gap-1">
+                            <span>Saturación ({vElSaturate}%)</span>
+                            {renderElPropKfBtn('saturate', vElSaturate)}
                           </span>
                           <input
                             type="range"
                             min={0}
                             max={200}
-                            value={activeElement.saturate ?? 100}
-                            onChange={(e) =>
-                              updateElement(activeLayer.id, activeElement.id, {
-                                saturate: Number(e.target.value),
-                              })
-                            }
+                            value={vElSaturate}
+                            onChange={(e) => setElPropVal('saturate', Number(e.target.value))}
                             className="w-full accent-[var(--primary-accent)] cursor-pointer"
                           />
                         </label>
@@ -3472,6 +3587,7 @@ export function CardBuilderModal({
                             contrast: 100,
                             saturate: 100,
                             blendMode: 'normal',
+                            propKeyframes: {},
                           })
                         }
                         className="w-full py-1 rounded border text-[10px] font-semibold cursor-pointer hover:bg-white/5"
@@ -3537,7 +3653,8 @@ export function CardBuilderModal({
                         )}
                       </div>
                     </div>
-                  )}
+                    );
+                  })()}
                 </div>
               </div>
             ) : (
@@ -4221,6 +4338,57 @@ export function CardBuilderModal({
                       </div>
                       );
                     })()}
+                  </div>
+
+                  {/* Acordeón Capa: Acción (Trigger de clic en el visor) */}
+                  <div className="rounded border overflow-hidden" style={{ borderColor: 'var(--border-color)' }}>
+                    <button
+                      type="button"
+                      onClick={() => setOpenAcc((p) => ({ ...p, action: !p.action }))}
+                      className="w-full px-2.5 py-1.5 text-[11px] font-semibold flex items-center justify-between cursor-pointer"
+                      style={{ backgroundColor: 'var(--bg-card)', color: 'var(--text-main)' }}
+                    >
+                      <span>Acción (Al hacer clic)</span>
+                      {openAcc.action ? (
+                        <ChevronDown className="w-3.5 h-3.5" />
+                      ) : (
+                        <ChevronRight className="w-3.5 h-3.5" />
+                      )}
+                    </button>
+                    {openAcc.action && (
+                      <div className="p-2.5 space-y-2 border-t" style={{ borderColor: 'var(--border-color)' }}>
+                        <label className="block space-y-1">
+                          <span className="text-[10px] font-semibold text-[var(--text-muted)]">
+                            Qué ocurre al tocar esta capa
+                          </span>
+                          <select
+                            value={activeLayer.triggerAction || 'none'}
+                            onChange={(e) =>
+                              updateLayer(activeLayer.id, {
+                                triggerAction: e.target.value as CardLayer['triggerAction'],
+                              })
+                            }
+                            className="w-full h-7 px-2 rounded border text-[11px]"
+                            style={{
+                              backgroundColor: 'var(--bg-card)',
+                              borderColor: 'var(--border-color)',
+                              color: 'var(--text-main)',
+                            }}
+                          >
+                            <option value="none">Ninguna (solo visual)</option>
+                            <option value="open-card">Abrir tarjeta (Idle → Apertura)</option>
+                            <option value="close-card">Cerrar tarjeta (reproducir Clausura)</option>
+                          </select>
+                        </label>
+                        <p className="text-[10px] leading-relaxed" style={{ color: 'var(--text-muted)' }}>
+                          {activeLayer.triggerAction === 'open-card'
+                            ? 'En el visor, el usuario tocará esta capa para pasar del bucle Idle a la animación de Apertura.'
+                            : activeLayer.triggerAction === 'close-card'
+                              ? 'Al tocar esta capa se reproducirá la animación de Clausura.'
+                              : 'Asigna una acción si quieres que esta capa sea un botón o sello interactivo.'}
+                        </p>
+                      </div>
+                    )}
                   </div>
                 </div>
               )

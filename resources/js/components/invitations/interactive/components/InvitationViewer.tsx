@@ -58,6 +58,65 @@ export function InvitationViewer({
   const [loadProgress, setLoadProgress] = useState(18);
   const [opened, setOpened] = useState(!theme.openingGateEnabled);
   const [cardAnimPlaying, setCardAnimPlaying] = useState(false);
+  const [cardPhase, setCardPhase] = useState<'idle' | 'opening' | 'opened' | 'closing'>(
+    !theme.openingGateEnabled ? 'opened' : 'idle'
+  );
+  const [cardPhasePct, setCardPhasePct] = useState(0);
+
+  // 3-phase card animation loop (idle -> opening -> opened -> closing)
+  useEffect(() => {
+    const cfg = (theme as any).cardConfig;
+    const layers: any[] = Array.isArray(cfg?.layers) ? cfg.layers : [];
+    if ((theme as any).cardEnabled === false || layers.length === 0) return;
+    if (cardPhase === 'opened') return;
+
+    const phaseDurationMs =
+      cardPhase === 'idle'
+        ? Math.max(800, Number(cfg?.phaseDurations?.idle ?? 3000))
+        : cardPhase === 'closing'
+          ? Math.max(400, Number(cfg?.phaseDurations?.close ?? cfg?.durationMs ?? 1500))
+          : Math.max(400, Number(cfg?.phaseDurations?.open ?? cfg?.durationMs ?? 1500));
+
+    let rafId = 0;
+    const start = performance.now();
+    const tick = (now: number) => {
+      const elapsed = now - start;
+      if (cardPhase === 'idle') {
+        const hasIdleKf = layers.some(
+          (l) =>
+            (l.phaseTimelines?.idle?.keyframes?.length || 0) > 0 ||
+            Object.values(l.phaseTimelines?.idle?.propKeyframes || {}).some(
+              (arr: any) => Array.isArray(arr) && arr.length > 0
+            )
+        );
+        if (!hasIdleKf) {
+          setCardPhasePct(0);
+          return;
+        }
+        const pct = ((elapsed % phaseDurationMs) / phaseDurationMs) * 100;
+        setCardPhasePct(pct);
+        rafId = requestAnimationFrame(tick);
+        return;
+      }
+
+      const rawPct = Math.min(100, (elapsed / phaseDurationMs) * 100);
+      setCardPhasePct(rawPct);
+      if (rawPct < 100) {
+        rafId = requestAnimationFrame(tick);
+      } else if (cardPhase === 'opening') {
+        setOpened(true);
+        setCardAnimPlaying(false);
+        setCardPhase('opened');
+      } else if (cardPhase === 'closing') {
+        setOpened(false);
+        setCardAnimPlaying(false);
+        setCardPhase('idle');
+        setCardPhasePct(0);
+      }
+    };
+    rafId = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(rafId);
+  }, [cardPhase, (theme as any).cardEnabled, (theme as any).cardConfig]);
   const [autoPlay, setAutoPlay] = useState(true);
   const [soundEnabled, setSoundEnabled] = useState(theme.ambientAudioEnabled);
   const [showTiltPad, setShowTiltPad] = useState(false);
@@ -1008,94 +1067,161 @@ export function InvitationViewer({
           </div>
         )}
 
-        {/* Tarjeta de Apertura Personalizada (Fase 4) */}
+        {/* Tarjeta de Apertura Personalizada (3 fases: Idle -> Apertura -> Clausura) */}
         {(theme as any).cardEnabled !== false &&
           Array.isArray((theme as any).cardConfig?.layers) &&
-          (theme as any).cardConfig.layers.length > 0 &&
-          (!opened || cardAnimPlaying) && (
-            <div
-              onClick={() => {
-                if (cardAnimPlaying) return;
-                setCardAnimPlaying(true);
-                setTimeout(() => {
-                  setOpened(true);
-                  setTimeout(() => setCardAnimPlaying(false), 1800);
-                }, 250);
-              }}
-              className={`absolute inset-0 z-40 cursor-pointer overflow-hidden transition-opacity duration-700 ${
-                opened && !cardAnimPlaying ? 'opacity-0 pointer-events-none' : 'opacity-100'
-              }`}
-              style={{ backgroundColor: opened ? 'transparent' : theme.backgroundColor }}
-            >
-              {(theme as any).cardConfig.layers.map((layer: any) => {
-                const animTransform = !cardAnimPlaying || layer.anim === 'none'
-                  ? 'translate(-50%, -50%)'
-                  : layer.anim === 'slide-left'
-                    ? layer.kind === 'seal'
-                      ? 'translate(-320%, -50%)'
-                      : 'translate(-155%, -50%)'
-                    : layer.anim === 'slide-right'
-                      ? 'translate(55%, -50%)'
-                      : layer.anim === 'slide-up'
-                        ? 'translate(-50%, -155%)'
-                        : layer.anim === 'scale'
-                          ? 'translate(-50%, -50%) scale(1.06)'
-                          : 'translate(-50%, -50%)';
-                return (
-                  <div
-                    key={layer.id}
-                    style={{
-                      position: 'absolute',
-                      left: `${layer.x}%`,
-                      top: `${layer.y}%`,
-                      width: `${layer.width}%`,
-                      height: layer.heightPct ? `${layer.heightPct}%` : undefined,
-                      transform: animTransform,
-                      transition: `transform ${layer.durationMs || 1500}ms cubic-bezier(0.22, 1, 0.36, 1), opacity ${layer.durationMs || 1500}ms ease`,
-                      opacity: cardAnimPlaying && layer.anim === 'fade' ? 0 : 1,
-                      zIndex: layer.kind === 'seal' ? 30 : layer.kind === 'flap' ? 20 : 10,
-                      backgroundColor: layer.kind === 'flap' ? layer.color : undefined,
-                      border: layer.kind === 'frame' ? `1px solid ${layer.color}` : undefined,
-                    }}
-                  >
-                    {layer.kind === 'text' && (
-                      <p
-                        className="text-center font-serif leading-tight break-words"
-                        style={{ color: layer.color, fontSize: `${layer.fontSize || 14}px` }}
-                      >
-                        {layer.content}
-                      </p>
-                    )}
-                    {layer.kind === 'seal' && (
-                      <div
-                        className="w-full aspect-square rounded-full shadow-lg flex items-center justify-center border-2 border-white/30"
-                        style={{ backgroundColor: layer.color }}
-                      >
-                        <span className="text-[10px] font-bold text-black/60">SELLO</span>
-                      </div>
-                    )}
-                    {layer.kind === 'image' && layer.mediaUrl && (
-                      <img
-                        src={layer.mediaUrl}
-                        alt={layer.name}
-                        className="w-full h-auto object-contain pointer-events-none"
-                      />
-                    )}
-                    {layer.kind === 'video' && layer.mediaUrl && (
-                      <video
-                        src={layer.mediaUrl}
-                        autoPlay
-                        loop
-                        muted
-                        playsInline
-                        className="w-full h-auto object-cover rounded pointer-events-none"
-                      />
-                    )}
-                  </div>
-                );
-              })}
-            </div>
-          )}
+          (theme as any).cardConfig.layers.length > 0 && (() => {
+            const cardLayers: any[] = (theme as any).cardConfig.layers;
+            const hasOpenTrigger = cardLayers.some((l) => l.triggerAction === 'open-card');
+            const hasCloseTrigger = cardLayers.some((l) => l.triggerAction === 'close-card');
+            const interp = (list: Array<{ timePct: number; value: number }> | undefined, fallback: number, pct: number) => {
+              if (!list || list.length === 0) return fallback;
+              const sorted = [...list].sort((a, b) => a.timePct - b.timePct);
+              if (pct <= sorted[0].timePct) return sorted[0].value;
+              if (pct >= sorted[sorted.length - 1].timePct) return sorted[sorted.length - 1].value;
+              for (let i = 0; i < sorted.length - 1; i++) {
+                const a = sorted[i];
+                const b = sorted[i + 1];
+                if (pct >= a.timePct && pct <= b.timePct) {
+                  const t = (pct - a.timePct) / Math.max(0.0001, b.timePct - a.timePct);
+                  return a.value + (b.value - a.value) * t;
+                }
+              }
+              return fallback;
+            };
+            const triggerOpenCard = () => {
+              if (cardPhase !== 'idle') return;
+              setCardAnimPlaying(true);
+              setCardPhasePct(0);
+              setCardPhase('opening');
+            };
+            const triggerCloseCard = () => {
+              if (cardPhase !== 'opened') return;
+              setOpened(false);
+              setCardAnimPlaying(true);
+              setCardPhasePct(0);
+              setCardPhase('closing');
+            };
+            if (cardPhase === 'opened') {
+              return hasCloseTrigger ? (
+                <button
+                  type="button"
+                  onClick={triggerCloseCard}
+                  className="fixed bottom-4 left-4 z-40 px-3 py-1.5 rounded-full text-xs font-semibold shadow-lg backdrop-blur-md border border-white/20 text-white bg-black/50 hover:bg-black/70 transition cursor-pointer"
+                >
+                  Cerrar tarjeta
+                </button>
+              ) : null;
+            }
+            const activePhaseKey = cardPhase === 'idle' ? 'idle' : cardPhase === 'closing' ? 'close' : 'open';
+            return (
+              <div
+                onClick={!hasOpenTrigger ? triggerOpenCard : undefined}
+                className={`absolute inset-0 z-40 overflow-hidden transition-opacity duration-500 ${
+                  !hasOpenTrigger ? 'cursor-pointer' : ''
+                }`}
+                style={{ backgroundColor: cardPhase === 'idle' ? theme.backgroundColor : 'transparent' }}
+              >
+                {cardLayers.map((layer: any, idx: number) => {
+                  const phaseKfs =
+                    activePhaseKey === 'idle'
+                      ? layer.phaseTimelines?.idle
+                      : activePhaseKey === 'close'
+                        ? layer.phaseTimelines?.close
+                        : { keyframes: layer.keyframes, propKeyframes: layer.propKeyframes };
+                  const pkf = phaseKfs?.propKeyframes || {};
+                  const opVal = interp(pkf.opacity, layer.opacity ?? 100, cardPhasePct) / 100;
+                  const blurVal = interp(pkf.blur, layer.blur ?? 0, cardPhasePct);
+                  const backdropVal = interp(pkf.backdropBlur, layer.backdropBlur ?? 0, cardPhasePct);
+                  const brightVal = interp(pkf.brightness, layer.brightness ?? 100, cardPhasePct);
+                  const contrastVal = interp(pkf.contrast, layer.contrast ?? 100, cardPhasePct);
+                  const satVal = interp(pkf.saturate, layer.saturate ?? 100, cardPhasePct);
+                  const scaleVal = interp(pkf.scale, layer.scale ?? 1, cardPhasePct);
+                  const isOpenTarget = layer.triggerAction === 'open-card';
+                  const hasPhaseAnim =
+                    (phaseKfs?.keyframes?.length || 0) > 0 ||
+                    Object.values(pkf).some((arr: any) => Array.isArray(arr) && arr.length > 0);
+                  const legacyTransform =
+                    cardPhase !== 'opening' || hasPhaseAnim || layer.anim === 'none'
+                      ? `translate(-50%, -50%) scale(${scaleVal})`
+                      : layer.anim === 'slide-left'
+                        ? layer.kind === 'seal'
+                          ? `translate(-320%, -50%) scale(${scaleVal})`
+                          : `translate(-155%, -50%) scale(${scaleVal})`
+                        : layer.anim === 'slide-right'
+                          ? `translate(55%, -50%) scale(${scaleVal})`
+                          : layer.anim === 'slide-up'
+                            ? `translate(-50%, -155%) scale(${scaleVal})`
+                            : layer.anim === 'scale'
+                              ? `translate(-50%, -50%) scale(${scaleVal * 1.06})`
+                              : `translate(-50%, -50%) scale(${scaleVal})`;
+                  return (
+                    <div
+                      key={layer.id}
+                      onClick={(e) => {
+                        if (isOpenTarget) {
+                          e.stopPropagation();
+                          triggerOpenCard();
+                        }
+                      }}
+                      className={isOpenTarget ? 'cursor-pointer' : undefined}
+                      style={{
+                        position: 'absolute',
+                        left: `${layer.x}%`,
+                        top: `${layer.y}%`,
+                        width: `${layer.width}%`,
+                        height: layer.heightPct ? `${layer.heightPct}%` : undefined,
+                        transform: legacyTransform,
+                        transition: hasPhaseAnim
+                          ? undefined
+                          : `transform ${layer.durationMs || 1500}ms cubic-bezier(0.22, 1, 0.36, 1), opacity ${layer.durationMs || 1500}ms ease`,
+                        opacity: cardPhase === 'opening' && !hasPhaseAnim && layer.anim === 'fade' ? 0 : opVal,
+                        filter: `blur(${blurVal}px) brightness(${brightVal}%) contrast(${contrastVal}%) saturate(${satVal}%)`,
+                        backdropFilter: backdropVal > 0 ? `blur(${backdropVal}px)` : undefined,
+                        zIndex: cardLayers.length - idx,
+                        backgroundColor: layer.kind === 'flap' ? layer.color : undefined,
+                        border: layer.kind === 'frame' ? `1px solid ${layer.color}` : undefined,
+                      }}
+                    >
+                      {layer.kind === 'text' && (
+                        <p
+                          className="text-center font-serif leading-tight break-words"
+                          style={{ color: layer.color, fontSize: `${layer.fontSize || 14}px` }}
+                        >
+                          {layer.content}
+                        </p>
+                      )}
+                      {layer.kind === 'seal' && (
+                        <div
+                          className="w-full aspect-square rounded-full shadow-lg flex items-center justify-center border-2 border-white/30"
+                          style={{ backgroundColor: layer.color }}
+                        >
+                          <span className="text-[10px] font-bold text-black/60">SELLO</span>
+                        </div>
+                      )}
+                      {layer.kind === 'image' && layer.mediaUrl && (
+                        <img
+                          src={layer.mediaUrl}
+                          alt={layer.name}
+                          className="w-full h-auto object-contain pointer-events-none"
+                        />
+                      )}
+                      {layer.kind === 'video' && layer.mediaUrl && (
+                        <video
+                          src={layer.mediaUrl}
+                          autoPlay
+                          loop
+                          muted
+                          playsInline
+                          className="w-full h-auto object-cover rounded pointer-events-none"
+                        />
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            );
+          })()}
     </div>
   );
 }
