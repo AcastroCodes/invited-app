@@ -1,5 +1,11 @@
 import React, { useState, useEffect, useRef } from 'react';
 import InteractiveInvitationWrapper from '../../components/invitations/InteractiveInvitationWrapper';
+import {
+  interpolateKeyframes,
+  toggleKeyframeAtPct,
+  type ScenePhaseKey,
+  type PropKeyframeMap,
+} from '../../components/invitations/shared/timelineEngine';
 import { flushSync } from 'react-dom';
 import { useParams, useNavigate } from 'react-router-dom';
 import html2canvas from 'html2canvas';
@@ -1103,6 +1109,27 @@ export default function InvitationDesigner() {
   // Scenes State
   const [scenes, setScenes] = useState<Scene[]>([]);
   const [activeSceneId, setActiveSceneId] = useState<string | null>(null);
+
+  // Timeline State (Escena: Entrada/Salida | Elemento: Animación dentro de la escena)
+  const [timelineOpen, setTimelineOpen] = useState(false);
+  const [timelinePhase, setTimelinePhase] = useState<ScenePhaseKey>('enter');
+  const [timelinePct, setTimelinePct] = useState(0);
+  const [timelinePlaying, setTimelinePlaying] = useState(false);
+  const [timelineDurationMs, setTimelineDurationMs] = useState(2000);
+
+  useEffect(() => {
+    if (!timelinePlaying) return;
+    let rafId = 0;
+    const start = performance.now() - (timelinePct / 100) * timelineDurationMs;
+    const tick = (now: number) => {
+      const elapsed = now - start;
+      const pct = ((elapsed % timelineDurationMs) / timelineDurationMs) * 100;
+      setTimelinePct(Math.round(pct));
+      rafId = requestAnimationFrame(tick);
+    };
+    rafId = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(rafId);
+  }, [timelinePlaying, timelineDurationMs]);
   
   // UI Panels State
   const [activeLeftSection, setActiveLeftSection] = useState<'layers' | 'scenes' | 'envelope'>('layers');
@@ -9638,6 +9665,194 @@ const DB_FIELDS = [
       )}
 
 
+
+      {/* Barra flotante de Línea del Tiempo (Escena: Entrada/Salida | Elemento: Animación) */}
+      {(() => {
+        const curScene = scenes.find((s) => s.id === activeSceneId) as any;
+        const curEl = selectedElementId
+          ? (getSelectedElementRecursive(elements, selectedElementId) as any)
+          : null;
+        const isElementMode = Boolean(curEl);
+        const activePropKfs: PropKeyframeMap = isElementMode
+          ? curEl?.phaseTimelines?.[timelinePhase]?.propKeyframes || {}
+          : curScene?.phaseTimelines?.[timelinePhase]?.propKeyframes || {};
+
+        const toggleKf = (prop: string, defaultVal: number) => {
+          const currentVal = interpolateKeyframes(activePropKfs[prop], defaultVal, timelinePct);
+          const nextList = toggleKeyframeAtPct(activePropKfs[prop], timelinePct, currentVal);
+          const nextPropKfs: PropKeyframeMap = { ...activePropKfs, [prop]: nextList };
+          if (isElementMode && curEl) {
+            const nextPhases = {
+              ...(curEl.phaseTimelines || {}),
+              [timelinePhase]: {
+                ...(curEl.phaseTimelines?.[timelinePhase] || {}),
+                durationMs: timelineDurationMs,
+                propKeyframes: nextPropKfs,
+              },
+            };
+            updateSelectedElement('phaseTimelines' as any, nextPhases);
+          } else if (curScene) {
+            setScenes((prev) =>
+              prev.map((s) =>
+                s.id === curScene.id
+                  ? ({
+                      ...s,
+                      phaseTimelines: {
+                        ...((s as any).phaseTimelines || {}),
+                        [timelinePhase]: {
+                          ...((s as any).phaseTimelines?.[timelinePhase] || {}),
+                          durationMs: timelineDurationMs,
+                          propKeyframes: nextPropKfs,
+                        },
+                      },
+                    } as Scene)
+                  : s
+              )
+            );
+          }
+        };
+
+        const propsToShow = isElementMode
+          ? [
+              { key: 'opacity', label: 'Opacidad', def: curEl?.opacity ?? 1 },
+              { key: 'scale', label: 'Escala', def: curEl?.scale ?? 1 },
+              { key: 'rotation', label: 'Rotación', def: curEl?.rotation ?? 0 },
+              { key: 'blur', label: 'Blur', def: curEl?.blur ?? 0 },
+            ]
+          : [
+              { key: 'opacity', label: 'Opacidad', def: 1 },
+              { key: 'scale', label: 'Escala', def: 1 },
+              { key: 'offsetY', label: 'Desplaz. Y', def: 0 },
+            ];
+
+        return (
+          <div
+            className="fixed bottom-3 left-1/2 -translate-x-1/2 z-[120] w-[min(92vw,760px)] rounded-xl border shadow-2xl backdrop-blur-md transition-all"
+            style={{
+              backgroundColor: 'var(--bg-card)',
+              borderColor: 'var(--border-color)',
+              color: 'var(--text-main)',
+            }}
+          >
+            <div className="flex items-center justify-between gap-2 px-3 py-1.5">
+              <div className="flex items-center gap-2 min-w-0">
+                <button
+                  type="button"
+                  onClick={() => setTimelineOpen((v) => !v)}
+                  className="text-[11px] font-bold flex items-center gap-1.5 cursor-pointer hover:opacity-80"
+                >
+                  <Layers size={13} style={{ color: 'var(--primary-accent)' }} />
+                  <span>Línea del Tiempo</span>
+                </button>
+                <span
+                  className="px-1.5 py-0.5 rounded text-[10px] font-semibold truncate max-w-[180px]"
+                  style={{ backgroundColor: 'var(--bg-app)', color: 'var(--primary-accent)' }}
+                >
+                  {isElementMode ? `Elemento: ${curEl?.name || curEl?.type || 'Seleccionado'}` : `Escena: ${curScene?.name || 'Activa'}`}
+                </span>
+              </div>
+
+              <div className="flex items-center gap-1.5 shrink-0">
+                {(['enter', 'exit'] as ScenePhaseKey[]).map((ph) => (
+                  <button
+                    key={ph}
+                    type="button"
+                    onClick={() => {
+                      setTimelinePhase(ph);
+                      setTimelineOpen(true);
+                    }}
+                    className="px-2 py-0.5 rounded text-[10px] font-semibold cursor-pointer border transition-colors"
+                    style={{
+                      borderColor: timelinePhase === ph ? 'var(--primary-accent)' : 'var(--border-color)',
+                      backgroundColor: timelinePhase === ph ? 'var(--primary-accent)' : 'transparent',
+                      color: timelinePhase === ph ? '#fff' : 'var(--text-muted)',
+                    }}
+                  >
+                    {ph === 'enter' ? 'Entrada' : 'Salida'}
+                  </button>
+                ))}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setTimelinePlaying((v) => !v);
+                    setTimelineOpen(true);
+                  }}
+                  className="p-1 rounded border cursor-pointer hover:opacity-80"
+                  style={{ borderColor: 'var(--border-color)' }}
+                  title={timelinePlaying ? 'Pausar' : 'Reproducir'}
+                >
+                  {timelinePlaying ? <Pause size={12} /> : <Play size={12} />}
+                </button>
+              </div>
+            </div>
+
+            {timelineOpen && (
+              <div className="px-3 pb-2.5 pt-1 border-t space-y-2" style={{ borderColor: 'var(--border-color)' }}>
+                <div className="flex items-center gap-2">
+                  <span className="text-[10px] font-mono w-9" style={{ color: 'var(--text-muted)' }}>
+                    {timelinePct}%
+                  </span>
+                  <input
+                    type="range"
+                    min={0}
+                    max={100}
+                    value={timelinePct}
+                    onChange={(e) => {
+                      setTimelinePlaying(false);
+                      setTimelinePct(Number(e.target.value));
+                    }}
+                    className="flex-1 accent-[var(--primary-accent)] cursor-pointer"
+                  />
+                  <select
+                    value={timelineDurationMs}
+                    onChange={(e) => setTimelineDurationMs(Number(e.target.value))}
+                    className="h-6 px-1.5 rounded border text-[10px]"
+                    style={{
+                      backgroundColor: 'var(--bg-app)',
+                      borderColor: 'var(--border-color)',
+                      color: 'var(--text-main)',
+                    }}
+                    title="Duración de la fase"
+                  >
+                    <option value={800}>0.8s</option>
+                    <option value={1200}>1.2s</option>
+                    <option value={2000}>2.0s</option>
+                    <option value={3000}>3.0s</option>
+                    <option value={4500}>4.5s</option>
+                  </select>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {propsToShow.map((p) => {
+                    const list = activePropKfs[p.key] || [];
+                    const hasHere = list.some((k) => k.timePct === timelinePct);
+                    return (
+                      <button
+                        key={p.key}
+                        type="button"
+                        onClick={() => toggleKf(p.key, p.def)}
+                        className="px-2 py-0.5 rounded border text-[10px] font-semibold flex items-center gap-1 cursor-pointer hover:opacity-80"
+                        style={{
+                          borderColor: hasHere ? '#fbbf24' : 'var(--border-color)',
+                          backgroundColor: 'var(--bg-app)',
+                          color: hasHere ? '#fbbf24' : 'var(--text-main)',
+                        }}
+                        title={`Agregar/quitar keyframe de ${p.label} en ${timelinePct}%`}
+                      >
+                        <span>{hasHere ? '◆' : '◇'}</span>
+                        <span>{p.label}</span>
+                        {list.length > 0 && (
+                          <span className="text-[9px] opacity-70">({list.length})</span>
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+          </div>
+        );
+      })()}
 
       {/* Overlay de Guardado / Generando Preview */}
       {saving && (

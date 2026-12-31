@@ -1486,27 +1486,26 @@ export default function EventList() {
                         <div className="flex flex-col flex-1 min-h-0">
                           <label className="mb-1 text-[11px] font-semibold flex items-center justify-between shrink-0" style={{ color: 'var(--text-main)' }}>
                             <span>Colores</span>
-                            {detectedColors.length > 0 && (
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  const presetColors = ['#E07A5F', '#3D405B', '#81B29A', '#F2CC8F', '#6B705C', '#A5A58D', '#B7B7A4', '#DDBEA9'];
-                                  const available = presetColors.find((c) => !detectedColors.some((dc) => dc.toUpperCase() === c.toUpperCase())) || `#${Math.floor(Math.random()*16777215).toString(16).padStart(6, '0').toUpperCase()}`;
-                                  
-                                  if (!detectedColors.some((c) => c.toUpperCase() === available.toUpperCase())) {
-                                    setDetectedColors([available, ...detectedColors]);
-                                  }
-                                  setFormPrimaryColor(available);
-                                  setTimeout(() => {
-                                    colorsContainerRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
-                                  }, 50);
-                                }}
-                                className="p-0.5 text-primary hover:bg-primary/10 rounded transition-colors"
-                                title="Agregar color"
-                              >
-                                <Plus size={14} />
-                              </button>
-                            )}
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const presetColors = ['#E07A5F', '#3D405B', '#81B29A', '#F2CC8F', '#6B705C', '#A5A58D', '#B7B7A4', '#DDBEA9'];
+                                const baseList = detectedColors.length > 0 ? detectedColors : [formPrimaryColor];
+                                const available = presetColors.find((c) => !baseList.some((dc) => dc.toUpperCase() === c.toUpperCase())) || `#${Math.floor(Math.random()*16777215).toString(16).padStart(6, '0').toUpperCase()}`;
+                                
+                                if (!baseList.some((c) => c.toUpperCase() === available.toUpperCase())) {
+                                  setDetectedColors([available, ...baseList]);
+                                }
+                                setFormPrimaryColor(available);
+                                setTimeout(() => {
+                                  colorsContainerRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
+                                }, 50);
+                              }}
+                              className="p-0.5 text-primary hover:bg-primary/10 rounded transition-colors cursor-pointer"
+                              title="Agregar color"
+                            >
+                              <Plus size={14} />
+                            </button>
                           </label>
 
                           {isExtractingColors ? (
@@ -1521,13 +1520,14 @@ export default function EventList() {
                                 return (
                                   <div
                                     key={idx}
-                                    className={`group relative flex items-center gap-1 px-1.5 py-0.5 rounded-lg transition-all shrink-0 ${
+                                    className={`group relative flex items-center gap-1 px-1.5 py-0.5 rounded-lg border transition-all shrink-0 ${
                                       isSelected
-                                        ? 'bg-primary/10 font-bold'
-                                        : 'hover:bg-black/5 dark:hover:bg-white/5'
+                                        ? 'font-bold shadow-xs'
+                                        : 'hover:opacity-90'
                                     }`}
                                     style={{
-                                      backgroundColor: isSelected ? 'rgba(0,0,0,0.06)' : 'rgba(0,0,0,0.03)',
+                                      backgroundColor: 'var(--bg-app)',
+                                      borderColor: isSelected ? 'var(--primary-accent)' : 'var(--border-color)',
                                       color: 'var(--text-main)',
                                     }}
                                   >

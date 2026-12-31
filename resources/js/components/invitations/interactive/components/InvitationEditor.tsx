@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   ArrowDown,
   ArrowUp,
@@ -11,14 +11,23 @@ import {
   Flower2,
   Image as ImageIcon,
   Images,
+  Layers,
   Map as MapIcon,
   MapPin,
+  Pause,
+  Play,
   Plus,
   RefreshCw,
   Trash2,
   Type,
   Users,
 } from 'lucide-react';
+import {
+  interpolateKeyframes,
+  toggleKeyframeAtPct,
+  type PropKeyframeMap,
+  type ScenePhaseKey,
+} from '../../shared/timelineEngine';
 import type { SceneTemplateDefinition } from '../data/sceneTemplates';
 import { applyThemeColorsToElements } from '../lib/themeStyle';
 import type {
@@ -61,6 +70,43 @@ export function InvitationEditor({
   onPreview,
 }: InvitationEditorProps) {
   const [selectedElementId, setSelectedElementId] = useState<string | null>(null);
+  const [timelinePhase, setTimelinePhase] = useState<ScenePhaseKey>('enter');
+  const [timelinePct, setTimelinePct] = useState(0);
+  const [timelinePlaying, setTimelinePlaying] = useState(false);
+  const [timelineDurationMs, setTimelineDurationMs] = useState(2000);
+  const [timelineHeight, setTimelineHeight] = useState(96);
+  const [isResizingTimeline, setIsResizingTimeline] = useState(false);
+
+  useEffect(() => {
+    if (!isResizingTimeline) return;
+    const onMove = (e: MouseEvent) => {
+      setTimelineHeight((prev) => {
+        const next = window.innerHeight - e.clientY;
+        return Math.min(320, Math.max(76, Number.isFinite(next) ? next : prev));
+      });
+    };
+    const onUp = () => setIsResizingTimeline(false);
+    window.addEventListener('mousemove', onMove);
+    window.addEventListener('mouseup', onUp);
+    return () => {
+      window.removeEventListener('mousemove', onMove);
+      window.removeEventListener('mouseup', onUp);
+    };
+  }, [isResizingTimeline]);
+
+  useEffect(() => {
+    if (!timelinePlaying) return;
+    let rafId = 0;
+    const start = performance.now() - (timelinePct / 100) * timelineDurationMs;
+    const tick = (now: number) => {
+      const elapsed = now - start;
+      const pct = ((elapsed % timelineDurationMs) / timelineDurationMs) * 100;
+      setTimelinePct(Math.round(pct));
+      rafId = requestAnimationFrame(tick);
+    };
+    rafId = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(rafId);
+  }, [timelinePlaying, timelineDurationMs]);
   const [inspectorTab, setInspectorTab] = useState<'element' | 'camera' | 'theme' | 'json'>('theme');
   const [transitionTrigger, setTransitionTrigger] = useState(0);
   const [simulatedTilt, setSimulatedTilt] = useState<{ x: number; y: number } | null>(null);
@@ -894,21 +940,254 @@ export function InvitationEditor({
           </div>
         </aside>
 
-        {/* Center Canvas Viewport */}
-        <EditorCanvas
-          canvas={invitation.canvas}
-          theme={invitation.theme}
-          scene={activeScene}
-          selectedElementId={selectedElementId}
-          onSelectElement={(id) => {
-            setSelectedElementId(id);
-            if (id) setInspectorTab('element');
-          }}
-          onMoveElement={(id, x, y) => updateElement(id, { x, y })}
-          transitionTrigger={transitionTrigger}
-          onPreviewTransition={() => setTransitionTrigger((t) => t + 1)}
-          simulatedTilt={simulatedTilt}
-        />
+        {/* Center Canvas Viewport + Línea del Tiempo */}
+        <div className="flex-1 flex flex-col min-w-0 min-h-0 overflow-hidden">
+          <div className="flex-1 flex min-w-0 min-h-0 overflow-hidden">
+            <EditorCanvas
+              canvas={invitation.canvas}
+              theme={invitation.theme}
+              scene={activeScene}
+              selectedElementId={selectedElementId}
+              onSelectElement={(id) => {
+                setSelectedElementId(id);
+                if (id) setInspectorTab('element');
+              }}
+              onMoveElement={(id, x, y) => updateElement(id, { x, y })}
+              transitionTrigger={transitionTrigger}
+              onPreviewTransition={() => setTransitionTrigger((t) => t + 1)}
+              simulatedTilt={simulatedTilt}
+            />
+          </div>
+
+          {/* Barra de Línea del Tiempo (Escena: Entrada/Salida | Elemento: Animación) */}
+          {activeScene && (() => {
+            const curScene = activeScene as any;
+            const curEl = selectedElement as any;
+            const isElementMode = Boolean(curEl);
+            const activePropKfs: PropKeyframeMap = isElementMode
+              ? curEl?.phaseTimelines?.[timelinePhase]?.propKeyframes || {}
+              : curScene?.phaseTimelines?.[timelinePhase]?.propKeyframes || {};
+
+            const toggleKf = (prop: string, defaultVal: number) => {
+              const currentVal = interpolateKeyframes(activePropKfs[prop], defaultVal, timelinePct);
+              const nextList = toggleKeyframeAtPct(activePropKfs[prop], timelinePct, currentVal);
+              const nextPropKfs: PropKeyframeMap = { ...activePropKfs, [prop]: nextList };
+              if (isElementMode && curEl) {
+                const nextPhases = {
+                  ...(curEl.phaseTimelines || {}),
+                  [timelinePhase]: {
+                    ...(curEl.phaseTimelines?.[timelinePhase] || {}),
+                    durationMs: timelineDurationMs,
+                    propKeyframes: nextPropKfs,
+                  },
+                };
+                updateElement(curEl.id, { phaseTimelines: nextPhases } as any);
+              } else {
+                onChangeInvitation((prev) => ({
+                  ...prev,
+                  scenes: prev.scenes.map((s, idx) =>
+                    idx === safeSceneIdx
+                      ? ({
+                          ...s,
+                          phaseTimelines: {
+                            ...((s as any).phaseTimelines || {}),
+                            [timelinePhase]: {
+                              ...((s as any).phaseTimelines?.[timelinePhase] || {}),
+                              durationMs: timelineDurationMs,
+                              propKeyframes: nextPropKfs,
+                            },
+                          },
+                        } as typeof s)
+                      : s
+                  ),
+                }));
+              }
+            };
+
+            const propsToShow = isElementMode
+              ? [
+                  { key: 'opacity', label: 'Opacidad', def: curEl?.opacity ?? 1 },
+                  { key: 'scale', label: 'Escala', def: curEl?.scale ?? 1 },
+                  { key: 'rotation', label: 'Rotación', def: curEl?.rotation ?? 0 },
+                  { key: 'blur', label: 'Blur', def: curEl?.blur ?? 0 },
+                ]
+              : [
+                  { key: 'opacity', label: 'Opacidad', def: 1 },
+                  { key: 'scale', label: 'Escala', def: 1 },
+                  { key: 'offsetY', label: 'Desplaz. Y', def: 0 },
+                ];
+
+            return (
+              <div
+                className="relative shrink-0 border-t px-3 py-2 space-y-1.5 overflow-y-auto"
+                style={{
+                  height: `${timelineHeight}px`,
+                  backgroundColor: 'var(--bg-card)',
+                  borderColor: 'var(--border-color)',
+                  color: 'var(--text-main)',
+                }}
+              >
+                {/* Handle para redimensionar altura de la línea del tiempo */}
+                <div
+                  onMouseDown={(e) => {
+                    e.preventDefault();
+                    setIsResizingTimeline(true);
+                  }}
+                  title="Arrastrar para cambiar altura"
+                  className="absolute top-0 left-0 right-0 h-1.5 cursor-row-resize hover:bg-[var(--primary-accent)]/40 transition-colors"
+                />
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <span className="text-[11px] font-bold flex items-center gap-1.5 shrink-0">
+                      <Layers size={13} style={{ color: 'var(--primary-accent)' }} />
+                      <span>Línea del Tiempo</span>
+                    </span>
+                    <span
+                      className="px-1.5 py-0.5 rounded text-[10px] font-semibold truncate max-w-[200px]"
+                      style={{ backgroundColor: 'var(--bg-app)', color: 'var(--primary-accent)' }}
+                    >
+                      {isElementMode
+                        ? `Elemento: ${curEl?.name || curEl?.type || 'Seleccionado'}`
+                        : `Escena: ${curScene?.title || curScene?.name || `Escena ${safeSceneIdx + 1}`}`}
+                    </span>
+                  </div>
+
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    {(['enter', 'exit'] as ScenePhaseKey[]).map((ph) => (
+                      <button
+                        key={ph}
+                        type="button"
+                        onClick={() => setTimelinePhase(ph)}
+                        className="px-2 py-0.5 rounded text-[10px] font-semibold cursor-pointer border transition-colors"
+                        style={{
+                          borderColor: timelinePhase === ph ? 'var(--primary-accent)' : 'var(--border-color)',
+                          backgroundColor: timelinePhase === ph ? 'var(--primary-accent)' : 'transparent',
+                          color: timelinePhase === ph ? '#fff' : 'var(--text-muted)',
+                        }}
+                      >
+                        {ph === 'enter' ? 'Entrada' : 'Salida'}
+                      </button>
+                    ))}
+                    <button
+                      type="button"
+                      onClick={() => setTimelinePlaying((v) => !v)}
+                      className="p-1 rounded border cursor-pointer hover:opacity-80"
+                      style={{ borderColor: 'var(--border-color)' }}
+                      title={timelinePlaying ? 'Pausar' : 'Reproducir'}
+                    >
+                      {timelinePlaying ? <Pause size={12} /> : <Play size={12} />}
+                    </button>
+                    <select
+                      value={timelineDurationMs}
+                      onChange={(e) => setTimelineDurationMs(Number(e.target.value))}
+                      className="h-6 px-1.5 rounded border text-[10px]"
+                      style={{
+                        backgroundColor: 'var(--bg-app)',
+                        borderColor: 'var(--border-color)',
+                        color: 'var(--text-main)',
+                      }}
+                      title="Duración de la fase"
+                    >
+                      <option value={800}>0.8s</option>
+                      <option value={1200}>1.2s</option>
+                      <option value={2000}>2.0s</option>
+                      <option value={3000}>3.0s</option>
+                      <option value={4500}>4.5s</option>
+                    </select>
+                  </div>
+                </div>
+
+                <div className="space-y-1.5">
+                  {/* Regla visual 0%..100% con playhead */}
+                  <div className="flex items-center gap-2">
+                    <div className="w-28 shrink-0 flex items-center justify-between text-[10px] font-mono" style={{ color: 'var(--text-muted)' }}>
+                      <span>{timelinePct}%</span>
+                      <span>{((timelinePct / 100) * (timelineDurationMs / 1000)).toFixed(2)}s</span>
+                    </div>
+                    <div className="relative flex-1 h-5 flex items-center select-none">
+                      <div className="absolute inset-x-0 flex justify-between text-[9px] font-mono pointer-events-none" style={{ color: 'var(--text-muted)' }}>
+                        {[0, 25, 50, 75, 100].map((mark) => (
+                          <span key={mark}>{mark}%</span>
+                        ))}
+                      </div>
+                      <input
+                        type="range"
+                        min={0}
+                        max={100}
+                        value={timelinePct}
+                        onChange={(e) => {
+                          setTimelinePlaying(false);
+                          setTimelinePct(Number(e.target.value));
+                        }}
+                        className="absolute inset-0 w-full opacity-0 cursor-pointer z-20"
+                        title="Mover cursor de tiempo"
+                      />
+                      <div
+                        className="absolute top-0 bottom-0 w-px bg-[var(--primary-accent)] pointer-events-none z-10"
+                        style={{ left: `${timelinePct}%` }}
+                      />
+                    </div>
+                  </div>
+
+                  {/* Pistas (tracks) horizontales con rombos ◆ en su posición exacta */}
+                  <div className="space-y-1">
+                    {propsToShow.map((p) => {
+                      const list = activePropKfs[p.key] || [];
+                      const hasHere = list.some((k) => k.timePct === timelinePct);
+                      return (
+                        <div key={p.key} className="flex items-center gap-2 h-5">
+                          <div className="w-28 shrink-0 flex items-center justify-between gap-1 text-[10px]">
+                            <span className="truncate font-medium" style={{ color: 'var(--text-main)' }}>
+                              {p.label}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => toggleKf(p.key, p.def)}
+                              className="text-[11px] leading-none cursor-pointer transition-colors"
+                              style={{ color: hasHere ? '#fbbf24' : 'var(--text-muted)' }}
+                              title={`Agregar/quitar keyframe de ${p.label} en ${timelinePct}%`}
+                            >
+                              {hasHere ? '◆' : '◇'}
+                            </button>
+                          </div>
+                          <div
+                            className="relative flex-1 h-4 rounded border overflow-hidden"
+                            style={{ backgroundColor: 'var(--bg-app)', borderColor: 'var(--border-color)' }}
+                          >
+                            {/* Playhead vertical line */}
+                            <div
+                              className="absolute top-0 bottom-0 w-px bg-[var(--primary-accent)]/70 pointer-events-none z-10"
+                              style={{ left: `${timelinePct}%` }}
+                            />
+                            {/* Rombos ◆ en cada keyframe */}
+                            {list.map((kf) => (
+                              <button
+                                key={`${p.key}-${kf.timePct}`}
+                                type="button"
+                                onClick={() => {
+                                  setTimelinePlaying(false);
+                                  setTimelinePct(kf.timePct);
+                                }}
+                                title={`${p.label}: ${kf.value} @ ${kf.timePct}%`}
+                                className="absolute top-1/2 -translate-y-1/2 -translate-x-1/2 text-[10px] leading-none cursor-pointer z-20 hover:scale-125 transition-transform"
+                                style={{
+                                  left: `${kf.timePct}%`,
+                                  color: kf.timePct === timelinePct ? '#fbbf24' : 'var(--primary-accent)',
+                                }}
+                              >
+                                ◆
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              </div>
+            );
+          })()}
+        </div>
 
         {/* Right Inspector */}
         <InspectorPanel
