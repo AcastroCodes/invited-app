@@ -100,6 +100,24 @@ export function EditorCanvas({
     return () => ro.disconnect();
   }, [canvas.width, canvas.height]);
 
+  const prevSceneIdRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    if (prevSceneIdRef.current === null) {
+      prevSceneIdRef.current = scene.id;
+      return;
+    }
+    if (prevSceneIdRef.current !== scene.id) {
+      prevSceneIdRef.current = scene.id;
+      setAnimatingTransition(true);
+      const t = window.setTimeout(
+        () => setAnimatingTransition(false),
+        Math.max(200, (scene.camera?.durationMs ?? 700) + 100),
+      );
+      return () => window.clearTimeout(t);
+    }
+  }, [scene.id, scene.camera?.durationMs]);
+
   useEffect(() => {
     if (transitionTrigger === 0) return;
     setAnimatingTransition(true);
